@@ -131,4 +131,19 @@ function step() {
     if (opts.length) {
       opts.sort((a, b) =>
         Math.hypot(wrap(gh
-        
+       addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
+  if (k === "arrowup" || k === "w") ndir = { x: 0, y: -1 };
+  if (k === "arrowdown" || k === "s") ndir = { x: 0, y: 1 };
+  if (k === "arrowleft" || k === "a") ndir = { x: -1, y: 0 };
+  if (k === "arrowright" || k === "d") ndir = { x: 1, y: 0 };
+  if (k === "m") muted = !muted;
+  if (k === "r") reset();
+});
+reset();
+</script>
+</body>
+</html>"""
+
+st.components.v1.html(HTML, height=460) 
