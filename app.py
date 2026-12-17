@@ -353,3 +353,152 @@ GAME_HTML = """
       map[pacman.y][pacman.x] = 2;
       score += 10;
       updateUI();
+    } else if (cell === 3) {
+      map[pacman.y][pacman.x] = 2;
+      score += 50;
+      frightenedTimer = 42;
+      updateUI();
+    }
+
+    if (checkCollisions()) return;
+
+    if (frightenedTimer === 0 || stepCounter % 2 === 0) {
+      moveGhosts();
+      checkCollisions();
+    }
+
+    if (countDots() === 0) {
+      endGame(true);
+    }
+  }
+
+  function lerpTile(prev, curr, t) {
+    if (Math.abs(curr - prev) > 2) return curr;
+    return prev + (curr - prev) * t;
+  }
+
+  function draw(t, now) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const val = map[r][c];
+        const x = c * TILE;
+        const y = r * TILE;
+
+        if (val === 1) {
+          ctx.fillStyle = "#1e3a8a";
+          ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+          ctx.strokeStyle = "#3b82f6";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x + 2.5, y + 2.5, TILE - 5, TILE - 5);
+        } else if (val === 0) {
+          ctx.fillStyle = "#fde68a";
+          ctx.beginPath();
+          ctx.arc(x + TILE / 2, y + TILE / 2, 3, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (val === 3) {
+          const pulse = 5.5 + Math.sin(now * 0.008) * 1.4;
+          ctx.fillStyle = "#fef08a";
+          ctx.beginPath();
+          ctx.arc(x + TILE / 2, y + TILE / 2, pulse, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    const pmIx = lerpTile(pacman.prevX, pacman.x, t);
+    const pmIy = lerpTile(pacman.prevY, pacman.y, t);
+    const pmx = pmIx * TILE + TILE / 2;
+    const pmy = pmIy * TILE + TILE / 2;
+
+    let angle = 0;
+    if (pacman.dir.x === -1) angle = Math.PI;
+    else if (pacman.dir.y === -1) angle = -Math.PI / 2;
+    else if (pacman.dir.y === 1) angle = Math.PI / 2;
+
+    const mouthPhase = Math.abs(Math.sin(now * 0.014));
+    const mouth = (0.04 + mouthPhase * 0.22) * Math.PI;
+
+    ctx.save();
+    ctx.translate(pmx, pmy);
+    ctx.rotate(angle);
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, TILE * 0.42, mouth, Math.PI * 2 - mouth);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    for (const g of ghosts) {
+      const gIx = lerpTile(g.prevX, g.x, t);
+      const gIy = lerpTile(g.prevY, g.y, t);
+      const gx = gIx * TILE + TILE / 2;
+      const gy = gIy * TILE + TILE / 2;
+      const r = TILE * 0.4;
+      const isScared = frightenedTimer > 0;
+      const blinkWhite = isScared && frightenedTimer < 10 && Math.floor(now / 120) % 2 === 0;
+
+      ctx.fillStyle = isScared ? (blinkWhite ? "#f8fafc" : "#2563eb") : g.color;
+      ctx.beginPath();
+      ctx.arc(gx, gy - 2, r, Math.PI, 0);
+      ctx.lineTo(gx + r, gy + r);
+      ctx.lineTo(gx + r * 0.33, gy + r * 0.65);
+      ctx.lineTo(gx, gy + r);
+      ctx.lineTo(gx - r * 0.33, gy + r * 0.65);
+      ctx.lineTo(gx - r, gy + r);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(gx - 4, gy - 3, 3, 0, Math.PI * 2);
+      ctx.arc(gx + 4, gy - 3, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(gx - 4 + g.dir.x * 1.2, gy - 3 + g.dir.y * 1.2, 1.5, 0, Math.PI * 2);
+      ctx.arc(gx + 4 + g.dir.x * 1.2, gy - 3 + g.dir.y * 1.2, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function loop(now) {
+    if (!gameOver) {
+      const elapsed = now - lastStepTime;
+      if (elapsed >= STEP_MS) {
+        stepSimulation();
+        lastStepTime = now - (elapsed % STEP_MS);
+      }
+      const t = Math.min(1, (now - lastStepTime) / STEP_MS);
+      draw(t, now);
+    } else {
+      draw(1, now);
+    }
+    animId = requestAnimationFrame(loop);
+  }
+
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) {
+      e.preventDefault();
+    }
+    if (k === "arrowup" || k === "w") pacman.nextDir = { x: 0, y: -1 };
+    else if (k === "arrowdown" || k === "s") pacman.nextDir = { x: 0, y: 1 };
+    else if (k === "arrowleft" || k === "a") pacman.nextDir = { x: -1, y: 0 };
+    else if (k === "arrowright" || k === "d") pacman.nextDir = { x: 1, y: 0 };
+    else if (k === "r") resetGame();
+  });
+
+  document.getElementById("restartBtn").addEventListener("click", resetGame);
+  document.getElementById("restartOverlayBtn").addEventListener("click", resetGame);
+
+  resetGame();
+</script>
+</body>
+</html>
+"""
+
+st.iframe(GAME_HTML, height=700)
