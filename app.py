@@ -14,25 +14,26 @@ st.markdown(
     * **Setas direcionais (↑ ↓ ← →):** Movem a cobrinha pelo labirinto.
     * **Teclas `A` / `B`:** Trocam a cor da cobrinha (anterior / próxima).
     * **Tecla `R` ou botão na tela:** Reinicia o jogo.
-    * **Objetivo:** Coma as frutas variadas (+1 ponto cada; a velocidade sobe um pouco a cada fruta) sem colidir consigo mesmo ou com as paredes internas do labirinto.
+    * **Objetivo:** Colete as bandeiras de países (+1 ponto cada; a velocidade sobe um pouco a cada bandeira) sem colidir consigo mesmo ou com as paredes internas do labirinto.
     """
 )
 
-dados_frutas = pd.DataFrame(
+dados_bandeiras = pd.DataFrame(
     [
-        {"Fruta": "🍎 Maçã", "Pontos": 1, "Cor": "Vermelha"},
-        {"Fruta": "🍌 Banana", "Pontos": 1, "Cor": "Amarela"},
-        {"Fruta": "🍇 Uva", "Pontos": 1, "Cor": "Roxa"},
-        {"Fruta": "🍊 Laranja", "Pontos": 1, "Cor": "Laranja"},
-        {"Fruta": "🍉 Melancia", "Pontos": 1, "Cor": "Verde/Rosa"},
+        {"Bandeira": "🇧🇷", "País": "Brasil", "Pontos": 1},
+        {"Bandeira": "🇯🇵", "País": "Japão", "Pontos": 1},
+        {"Bandeira": "🇦🇷", "País": "Argentina", "Pontos": 1},
+        {"Bandeira": "🇫🇷", "País": "França", "Pontos": 1},
+        {"Bandeira": "🇩🇪", "País": "Alemanha", "Pontos": 1},
+        {"Bandeira": "🇨🇦", "País": "Canadá", "Pontos": 1},
     ]
 )
 
 col_jogo, col_info = st.columns([3, 1])
 
 with col_info:
-    st.subheader("📋 Tabela de Frutas")
-    st.dataframe(dados_frutas, hide_index=True, width="stretch")
+    st.subheader("📋 Tabela de Bandeiras")
+    st.dataframe(dados_bandeiras, hide_index=True, width="stretch")
     st.info(
         "💡 Clique dentro da área do jogo para garantir que o teclado "
         "esteja focado antes de usar as setas."
@@ -161,7 +162,7 @@ GAME_HTML = """
   <div class="hud">
     <div class="hud-item">🏆 Placar: <span id="score">0</span></div>
     <div class="hud-item">⚡ Vel.: <span id="speedBadge">1.0x</span></div>
-    <div class="hud-item">🍉 Fruta: <span id="fruitName">🍎 Maçã</span></div>
+    <div class="hud-item">🏳️ Bandeira: <span id="flagName">🇧🇷 Brasil</span></div>
     <div class="hud-item">
       🎨 Cor: <span id="colorName">Esmeralda</span>
       <span class="hud-badge" id="colorSwatch"></span>
@@ -233,12 +234,13 @@ GAME_HTML = """
     }
   ];
 
-  const FRUITS = [
-    { name: "🍎 Maçã", emoji: "🍎" },
-    { name: "🍌 Banana", emoji: "🍌" },
-    { name: "🍇 Uva", emoji: "🍇" },
-    { name: "🍊 Laranja", emoji: "🍊" },
-    { name: "🍉 Melancia", emoji: "🍉" }
+  const FLAGS = [
+    { code: "BR", label: "🇧🇷 Brasil" },
+    { code: "JP", label: "🇯🇵 Japão" },
+    { code: "AR", label: "🇦🇷 Argentina" },
+    { code: "FR", label: "🇫🇷 França" },
+    { code: "DE", label: "🇩🇪 Alemanha" },
+    { code: "CA", label: "🇨🇦 Canadá" }
   ];
 
   const WALLS = [];
@@ -253,7 +255,7 @@ GAME_HTML = """
   let prevSnake = [];
   let dir = { x: 1, y: 0 };
   let nextDir = { x: 1, y: 0 };
-  let fruit = { x: 10, y: 10, data: FRUITS[0] };
+  let targetItem = { x: 10, y: 10, data: FLAGS[0] };
   let score = 0;
   let colorIndex = 0;
   let gameOver = false;
@@ -263,7 +265,7 @@ GAME_HTML = """
   const scoreEl = document.getElementById("score");
   const speedBadgeEl = document.getElementById("speedBadge");
   const finalScoreEl = document.getElementById("finalScore");
-  const fruitNameEl = document.getElementById("fruitName");
+  const flagNameEl = document.getElementById("flagName");
   const colorNameEl = document.getElementById("colorName");
   const colorSwatchEl = document.getElementById("colorSwatch");
   const overlayEl = document.getElementById("gameOverOverlay");
@@ -286,15 +288,15 @@ GAME_HTML = """
     return snake.some(s => s.x === x && s.y === y);
   }
 
-  function spawnFruit() {
+  function spawnFlag() {
     let fx, fy;
     do {
       fx = Math.floor(Math.random() * COLS);
       fy = Math.floor(Math.random() * ROWS);
     } while (isWall(fx, fy) || isOnSnake(fx, fy));
-    const data = FRUITS[Math.floor(Math.random() * FRUITS.length)];
-    fruit = { x: fx, y: fy, data };
-    fruitNameEl.textContent = data.name;
+    const data = FLAGS[Math.floor(Math.random() * FLAGS.length)];
+    targetItem = { x: fx, y: fy, data };
+    flagNameEl.textContent = data.label;
   }
 
   function updateColorUI() {
@@ -324,7 +326,7 @@ GAME_HTML = """
     scoreEl.textContent = score;
     updateSpeedUI();
     overlayEl.classList.remove("show");
-    spawnFruit();
+    spawnFlag();
     updateColorUI();
     if (animId) cancelAnimationFrame(animId);
     canvas.focus();
@@ -354,11 +356,11 @@ GAME_HTML = """
 
     snake.unshift(head);
 
-    if (head.x === fruit.x && head.y === fruit.y) {
+    if (head.x === targetItem.x && head.y === targetItem.y) {
       score += 1;
       scoreEl.textContent = score;
       updateSpeedUI();
-      spawnFruit();
+      spawnFlag();
       prevSnake.push({ ...prevSnake[prevSnake.length - 1] });
     } else {
       snake.pop();
@@ -383,7 +385,6 @@ GAME_HTML = """
       });
     }
 
-    // Divide trechos contíguos em pontos intermediários para curva lisa
     const spine = [];
     for (let i = 0; i < raw.length - 1; i++) {
       const a = raw[i];
@@ -393,292 +394,3 @@ GAME_HTML = """
       for (let s = 0; s < steps; s++) {
         const u = s / steps;
         spine.push({
-          x: a.x + (b.x - a.x) * u,
-          y: a.y + (b.y - a.y) * u
-        });
-      }
-    }
-    if (raw.length > 0) {
-      const last = raw[raw.length - 1];
-      const prevLast = spine[spine.length - 1];
-      if (!prevLast || Math.hypot(last.x - prevLast.x, last.y - prevLast.y) <= GRID * 2) {
-        spine.push(last);
-      }
-    }
-
-    // Ondulação sutil ao longo da coluna (zero no pescoço/cabeça)
-    const n = spine.length;
-    for (let i = 0; i < n; i++) {
-      const p = spine[i];
-      const next = spine[Math.min(n - 1, i + 1)];
-      const prev = spine[Math.max(0, i - 1)];
-      const tx = next.x - prev.x;
-      const ty = next.y - prev.y;
-      const len = Math.hypot(tx, ty) || 1;
-      const nx = -ty / len;
-      const ny = tx / len;
-
-      const prog = i / Math.max(n - 1, 1);
-      const amp = Math.sin(Math.min(1, prog * 1.25) * Math.PI) * 1.6;
-      const wave = Math.sin(now * 0.01 - i * 0.28) * amp;
-      p.x += nx * wave;
-      p.y += ny * wave;
-    }
-
-    return spine;
-  }
-
-  function drawSleekSnake(c, t, now) {
-    const spine = sampleSpine(t, now);
-    if (spine.length < 2) return;
-
-    const n = spine.length;
-    const leftPts = [];
-    const rightPts = [];
-    const halfWidths = [];
-
-    for (let i = 0; i < n; i++) {
-      const curr = spine[i];
-      const prev = spine[Math.max(0, i - 1)];
-      const next = spine[Math.min(n - 1, i + 1)];
-      const dx = next.x - prev.x;
-      const dy = next.y - prev.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len;
-      const ny = dx / len;
-
-      const prog = i / Math.max(n - 1, 1);
-      // Largura vai de ~8.2px no pescoço até ~1.8px na ponta da cauda
-      const hw = Math.max(1.8, 8.2 * Math.pow(1 - prog, 0.72));
-      halfWidths.push(hw);
-
-      leftPts.push({ x: curr.x + nx * hw, y: curr.y + ny * hw });
-      rightPts.push({ x: curr.x - nx * hw, y: curr.y - ny * hw });
-    }
-
-    // 1. Língua bifurcada fina
-    if (!gameOver) {
-      const head = spine[0];
-      const angle = Math.atan2(dir.y, dir.x);
-      const cycle = Math.sin(now * 0.011);
-      if (cycle > 0.15) {
-        const ext = 4 + (cycle - 0.15) * 6;
-        ctx.save();
-        ctx.translate(head.x, head.y);
-        ctx.rotate(angle);
-        ctx.strokeStyle = "#f43f5e";
-        ctx.lineWidth = 1.5;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(9, 0);
-        ctx.lineTo(9 + ext, 0);
-        ctx.lineTo(9 + ext + 3, -2.5);
-        ctx.moveTo(9 + ext, 0);
-        ctx.lineTo(9 + ext + 3, 2.5);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    // 2. Corpo contínuo com contorno único (sem bolinhas soltas)
-    const bodyGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-    bodyGrad.addColorStop(0, c.light);
-    bodyGrad.addColorStop(0.5, c.base);
-    bodyGrad.addColorStop(1, c.shadow);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(leftPts[0].x, leftPts[0].y);
-    for (let i = 1; i < n; i++) {
-      ctx.lineTo(leftPts[i].x, leftPts[i].y);
-    }
-    // Ponta afilada da cauda
-    const tail = spine[n - 1];
-    const beforeTail = spine[n - 2];
-    const tailAngle = Math.atan2(tail.y - beforeTail.y, tail.x - beforeTail.x);
-    ctx.lineTo(tail.x + Math.cos(tailAngle) * 4, tail.y + Math.sin(tailAngle) * 4);
-
-    for (let i = n - 1; i >= 0; i--) {
-      ctx.lineTo(rightPts[i].x, rightPts[i].y);
-    }
-    ctx.closePath();
-
-    ctx.fillStyle = bodyGrad;
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = c.shadow;
-    ctx.stroke();
-
-    // 3. Padrão dorsal contínuo ao longo do corpo
-    ctx.clip();
-    for (let i = 3; i < n - 3; i += 4) {
-      const p = spine[i];
-      const next = spine[Math.min(n - 1, i + 1)];
-      const ang = Math.atan2(next.y - p.y, next.x - p.x);
-      const w = halfWidths[i] * 0.52;
-      if (w < 1.5) continue;
-
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(ang);
-      ctx.fillStyle = c.stripe;
-      ctx.globalAlpha = 0.35;
-      ctx.beginPath();
-      ctx.moveTo(w * 1.3, 0);
-      ctx.lineTo(0, -w);
-      ctx.lineTo(-w * 1.3, 0);
-      ctx.lineTo(0, w);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.restore();
-
-    // 4. Cabeça esculpida elegante
-    const head = spine[0];
-    const angle = Math.atan2(dir.y, dir.x);
-
-    ctx.save();
-    ctx.translate(head.x, head.y);
-    ctx.rotate(angle);
-
-    const headGrad = ctx.createLinearGradient(-8, -8, 11, 8);
-    headGrad.addColorStop(0, c.light);
-    headGrad.addColorStop(0.65, c.base);
-    headGrad.addColorStop(1, c.shadow);
-
-    ctx.fillStyle = headGrad;
-    ctx.strokeStyle = c.shadow;
-    ctx.lineWidth = 1.6;
-
-    ctx.beginPath();
-    ctx.moveTo(11.5, 0);
-    ctx.bezierCurveTo(8, -6.5, -2, -9.8, -8.5, -7.2);
-    ctx.quadraticCurveTo(-10, 0, -8.5, 7.2);
-    ctx.bezierCurveTo(-2, 9.8, 8, 6.5, 11.5, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Narinas
-    ctx.fillStyle = c.shadow;
-    ctx.beginPath();
-    ctx.arc(7.5, -2.3, 1.0, 0, Math.PI * 2);
-    ctx.arc(7.5, 2.3, 1.0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Olhos nítidos
-    [-1, 1].forEach(side => {
-      const ex = 1.2;
-      const ey = side * 5.2;
-
-      ctx.fillStyle = "#fef08a";
-      ctx.beginPath();
-      ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#090d16";
-      ctx.beginPath();
-      ctx.ellipse(ex + 0.3, ey, 0.85, 2.0, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(ex + 0.8, ey - 0.9, 0.65, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    ctx.restore();
-  }
-
-  function drawScene(t, now) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    ctx.strokeStyle = "#182030";
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= canvas.width; x += GRID) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, canvas.height);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= canvas.height; y += GRID) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(canvas.width, y);
-      ctx.stroke();
-    }
-
-    for (const w of WALLS) {
-      const wx = w.x * GRID;
-      const wy = w.y * GRID;
-      ctx.fillStyle = "#2b374b";
-      ctx.fillRect(wx + 1, wy + 1, GRID - 2, GRID - 2);
-      ctx.fillStyle = "#3f4f6b";
-      ctx.fillRect(wx + 2, wy + 2, GRID - 4, 4);
-      ctx.strokeStyle = "#172030";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(wx + 1.5, wy + 1.5, GRID - 3, GRID - 3);
-    }
-
-    const pulse = 1 + Math.sin(now * 0.006) * 0.08;
-    ctx.save();
-    ctx.translate(fruit.x * GRID + GRID / 2, fruit.y * GRID + GRID / 2);
-    ctx.scale(pulse, pulse);
-    ctx.font = "16px serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(fruit.data.emoji, 0, 1);
-    ctx.restore();
-
-    drawSleekSnake(COLORS[colorIndex], t, now);
-  }
-
-  function loop(now) {
-    const tickMs = getCurrentTickMs();
-    if (!gameOver) {
-      const elapsed = now - lastStepTime;
-      if (elapsed >= tickMs) {
-        step();
-        lastStepTime = now - (elapsed % tickMs);
-      }
-      const t = Math.min(1, (now - lastStepTime) / tickMs);
-      drawScene(t, now);
-    } else {
-      drawScene(1, now);
-    }
-    animId = requestAnimationFrame(loop);
-  }
-
-  function changeColor(delta) {
-    colorIndex = (colorIndex + delta + COLORS.length) % COLORS.length;
-    updateColorUI();
-  }
-
-  window.addEventListener("keydown", (e) => {
-    const key = e.key.toLowerCase();
-    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
-      e.preventDefault();
-    }
-    if (key === "arrowup" && dir.y === 0) nextDir = { x: 0, y: -1 };
-    else if (key === "arrowdown" && dir.y === 0) nextDir = { x: 0, y: 1 };
-    else if (key === "arrowleft" && dir.x === 0) nextDir = { x: -1, y: 0 };
-    else if (key === "arrowright" && dir.x === 0) nextDir = { x: 1, y: 0 };
-    else if (key === "a") changeColor(-1);
-    else if (key === "b") changeColor(1);
-    else if (key === "r") resetGame();
-  });
-
-  document.getElementById("prevColorBtn").addEventListener("click", () => changeColor(-1));
-  document.getElementById("nextColorBtn").addEventListener("click", () => changeColor(1));
-  document.getElementById("restartBtn").addEventListener("click", resetGame);
-  document.getElementById("restartOverlayBtn").addEventListener("click", resetGame);
-
-  resetGame();
-</script>
-</body>
-</html>
-"""
-
-with col_jogo:
-    st.iframe(GAME_HTML, height=560)
