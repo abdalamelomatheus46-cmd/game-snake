@@ -394,3 +394,358 @@ GAME_HTML = """
       for (let s = 0; s < steps; s++) {
         const u = s / steps;
         spine.push({
+spine.push({
+          x: a.x + (b.x - a.x) * u,
+          y: a.y + (b.y - a.y) * u
+        });
+      }
+    }
+    if (raw.length > 0) {
+      const last = raw[raw.length - 1];
+      const prevLast = spine[spine.length - 1];
+      if (!prevLast || Math.hypot(last.x - prevLast.x, last.y - prevLast.y) <= GRID * 2) {
+        spine.push(last);
+      }
+    }
+
+    const n = spine.length;
+    for (let i = 0; i < n; i++) {
+      const p = spine[i];
+      const next = spine[Math.min(n - 1, i + 1)];
+      const prev = spine[Math.max(0, i - 1)];
+      const tx = next.x - prev.x;
+      const ty = next.y - prev.y;
+      const len = Math.hypot(tx, ty) || 1;
+      const nx = -ty / len;
+      const ny = tx / len;
+
+      const prog = i / Math.max(n - 1, 1);
+      const amp = Math.sin(Math.min(1, prog * 1.25) * Math.PI) * 1.6;
+      const wave = Math.sin(now * 0.01 - i * 0.28) * amp;
+      p.x += nx * wave;
+      p.y += ny * wave;
+    }
+
+    return spine;
+  }
+
+  function drawSleekSnake(c, t, now) {
+    const spine = sampleSpine(t, now);
+    if (spine.length < 2) return;
+
+    const n = spine.length;
+    const leftPts = [];
+    const rightPts = [];
+    const halfWidths = [];
+
+    for (let i = 0; i < n; i++) {
+      const curr = spine[i];
+      const prev = spine[Math.max(0, i - 1)];
+      const next = spine[Math.min(n - 1, i + 1)];
+      const dx = next.x - prev.x;
+      const dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+
+      const prog = i / Math.max(n - 1, 1);
+      const hw = Math.max(1.8, 8.2 * Math.pow(1 - prog, 0.72));
+      halfWidths.push(hw);
+
+      leftPts.push({ x: curr.x + nx * hw, y: curr.y + ny * hw });
+      rightPts.push({ x: curr.x - nx * hw, y: curr.y - ny * hw });
+    }
+
+    if (!gameOver) {
+      const head = spine[0];
+      const angle = Math.atan2(dir.y, dir.x);
+      const cycle = Math.sin(now * 0.011);
+      if (cycle > 0.15) {
+        const ext = 4 + (cycle - 0.15) * 6;
+        ctx.save();
+        ctx.translate(head.x, head.y);
+        ctx.rotate(angle);
+        ctx.strokeStyle = "#f43f5e";
+        ctx.lineWidth = 1.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(9, 0);
+        ctx.lineTo(9 + ext, 0);
+        ctx.lineTo(9 + ext + 3, -2.5);
+        ctx.moveTo(9 + ext, 0);
+        ctx.lineTo(9 + ext + 3, 2.5);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    const bodyGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    bodyGrad.addColorStop(0, c.light);
+    bodyGrad.addColorStop(0.5, c.base);
+    bodyGrad.addColorStop(1, c.shadow);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(leftPts[0].x, leftPts[0].y);
+    for (let i = 1; i < n; i++) {
+      ctx.lineTo(leftPts[i].x, leftPts[i].y);
+    }
+    const tail = spine[n - 1];
+    const beforeTail = spine[n - 2];
+    const tailAngle = Math.atan2(tail.y - beforeTail.y, tail.x - beforeTail.x);
+    ctx.lineTo(tail.x + Math.cos(tailAngle) * 4, tail.y + Math.sin(tailAngle) * 4);
+
+    for (let i = n - 1; i >= 0; i--) {
+      ctx.lineTo(rightPts[i].x, rightPts[i].y);
+    }
+    ctx.closePath();
+
+    ctx.fillStyle = bodyGrad;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = c.shadow;
+    ctx.stroke();
+
+    ctx.clip();
+    for (let i = 3; i < n - 3; i += 4) {
+      const p = spine[i];
+      const next = spine[Math.min(n - 1, i + 1)];
+      const ang = Math.atan2(next.y - p.y, next.x - p.x);
+      const w = halfWidths[i] * 0.52;
+      if (w < 1.5) continue;
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = c.stripe;
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      ctx.moveTo(w * 1.3, 0);
+      ctx.lineTo(0, -w);
+      ctx.lineTo(-w * 1.3, 0);
+      ctx.lineTo(0, w);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    const head = spine[0];
+    const angle = Math.atan2(dir.y, dir.x);
+
+    ctx.save();
+    ctx.translate(head.x, head.y);
+    ctx.rotate(angle);
+
+    const headGrad = ctx.createLinearGradient(-8, -8, 11, 8);
+    headGrad.addColorStop(0, c.light);
+    headGrad.addColorStop(0.65, c.base);
+    headGrad.addColorStop(1, c.shadow);
+
+    ctx.fillStyle = headGrad;
+    ctx.strokeStyle = c.shadow;
+    ctx.lineWidth = 1.6;
+
+    ctx.beginPath();
+    ctx.moveTo(11.5, 0);
+    ctx.bezierCurveTo(8, -6.5, -2, -9.8, -8.5, -7.2);
+    ctx.quadraticCurveTo(-10, 0, -8.5, 7.2);
+    ctx.bezierCurveTo(-2, 9.8, 8, 6.5, 11.5, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = c.shadow;
+    ctx.beginPath();
+    ctx.arc(7.5, -2.3, 1.0, 0, Math.PI * 2);
+    ctx.arc(7.5, 2.3, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    [-1, 1].forEach(side => {
+      const ex = 1.2;
+      const ey = side * 5.2;
+
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#090d16";
+      ctx.beginPath();
+      ctx.ellipse(ex + 0.3, ey, 0.85, 2.0, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(ex + 0.8, ey - 0.9, 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.restore();
+  }
+
+  function drawFlag(code, cx, cy, w, h) {
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 2);
+    ctx.clip();
+
+    if (code === "BR") {
+      ctx.fillStyle = "#16a34a";
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.moveTo(cx, y + 2);
+      ctx.lineTo(x + w - 2, cy);
+      ctx.lineTo(cx, y + h - 2);
+      ctx.lineTo(x + 2, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#1d4ed8";
+      ctx.beginPath();
+      ctx.arc(cx, cy, h * 0.23, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (code === "JP") {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = "#dc2626";
+      ctx.beginPath();
+      ctx.arc(cx, cy, h * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (code === "AR") {
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(x, y, w, h / 3);
+      ctx.fillRect(x, y + (h * 2) / 3, w, h / 3);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(x, y + h / 3, w, h / 3);
+      ctx.fillStyle = "#eab308";
+      ctx.beginPath();
+      ctx.arc(cx, cy, h * 0.13, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (code === "FR") {
+      ctx.fillStyle = "#1d4ed8";
+      ctx.fillRect(x, y, w / 3, h);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(x + w / 3, y, w / 3, h);
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(x + (w * 2) / 3, y, w / 3, h);
+    } else if (code === "DE") {
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(x, y, w, h / 3);
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(x, y + h / 3, w, h / 3);
+      ctx.fillStyle = "#eab308";
+      ctx.fillRect(x, y + (h * 2) / 3, w, h / 3);
+    } else if (code === "CA") {
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(x, y, w * 0.25, h);
+      ctx.fillRect(x + w * 0.75, y, w * 0.25, h);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(x + w * 0.25, y, w * 0.5, h);
+      ctx.fillStyle = "#dc2626";
+      ctx.beginPath();
+      ctx.arc(cx, cy, h * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 2);
+    ctx.stroke();
+  }
+
+  function drawScene(t, now) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = "#182030";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= canvas.width; x += GRID) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= canvas.height; y += GRID) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+    }
+
+    for (const w of WALLS) {
+      const wx = w.x * GRID;
+      const wy = w.y * GRID;
+      ctx.fillStyle = "#2b374b";
+      ctx.fillRect(wx + 1, wy + 1, GRID - 2, GRID - 2);
+      ctx.fillStyle = "#3f4f6b";
+      ctx.fillRect(wx + 2, wy + 2, GRID - 4, 4);
+      ctx.strokeStyle = "#172030";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(wx + 1.5, wy + 1.5, GRID - 3, GRID - 3);
+    }
+
+    const pulse = 1 + Math.sin(now * 0.006) * 0.08;
+    const fx = targetItem.x * GRID + GRID / 2;
+    const fy = targetItem.y * GRID + GRID / 2;
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.scale(pulse, pulse);
+    drawFlag(targetItem.data.code, 0, 0, 17, 12);
+    ctx.restore();
+
+    drawSleekSnake(COLORS[colorIndex], t, now);
+  }
+
+  function loop(now) {
+    const tickMs = getCurrentTickMs();
+    if (!gameOver) {
+      const elapsed = now - lastStepTime;
+      if (elapsed >= tickMs) {
+        step();
+        lastStepTime = now - (elapsed % tickMs);
+      }
+      const t = Math.min(1, (now - lastStepTime) / tickMs);
+      drawScene(t, now);
+    } else {
+      drawScene(1, now);
+    }
+    animId = requestAnimationFrame(loop);
+  }
+
+  function changeColor(delta) {
+    colorIndex = (colorIndex + delta + COLORS.length) % COLORS.length;
+    updateColorUI();
+  }
+
+  window.addEventListener("keydown", (e) => {
+    const key = e.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+      e.preventDefault();
+    }
+    if (key === "arrowup" && dir.y === 0) nextDir = { x: 0, y: -1 };
+    else if (key === "arrowdown" && dir.y === 0) nextDir = { x: 0, y: 1 };
+    else if (key === "arrowleft" && dir.x === 0) nextDir = { x: -1, y: 0 };
+    else if (key === "arrowright" && dir.x === 0) nextDir = { x: 1, y: 0 };
+    else if (key === "a") changeColor(-1);
+    else if (key === "b") changeColor(1);
+    else if (key === "r") resetGame();
+  });
+
+  document.getElementById("prevColorBtn").addEventListener("click", () => changeColor(-1));
+  document.getElementById("nextColorBtn").addEventListener("click", () => changeColor(1));
+  document.getElementById("restartBtn").addEventListener("click", resetGame);
+  document.getElementById("restartOverlayBtn").addEventListener("click", resetGame);
+
+  resetGame();
+</script>
+</body>
+</html>
+"""
+
+with col_jogo:
+    st.iframe(GAME_HTML, height=560)
