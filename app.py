@@ -20,27 +20,24 @@ HTML = """<!DOCTYPE html>
 <button onclick="reset()">Reiniciar (R)</button>
 <script>
 const c = document.getElementById("c"), x = c.getContext("2d");
-const T = 20, COLS = 38, ROWS = 16, OX = 0, OY = 42, TICK = 125;
+const T = 20, COLS = 38, ROWS = 16, OX = 0, OY = 42, TICK = 175;
 
-// Legenda:
-// # = parede azul externa/interna
-// G,R,Y,g,L,E = contornos coloridos das letras GOOGLE (G azul, o verm, o amar, g azul/casa, l verde, e verm)
-// H = porta da casa dos fantasmas | ' ' = vazio | . = pastilha | o = power pellet
+// Espaços ' ' dentro das letras e blocos fechados evitam bolinhas presas
 const MAP = [
   "######################################",
   "#o..................................o#",
   "#.###.GGGG.RRR.YYY.ggHHgg.L.EEE.###.#",
-  "#.#...G....R.R.Y.Y.g....g.L.E.....#.#",
-  "#.#...G.GG.R.R.Y.Y.g    g.L.EEE...#.#",
-  "#.#...G..G.R.R.Y.Y.g    g.L.E.....#.#",
+  "#.#...G....R R.Y Y.g    g.L.E.....#.#",
+  "#.#...G.GG.R R.Y Y.g    g.L.EEE...#.#",
+  "#.#...G..G.R R.Y Y.g    g.L.E.....#.#",
   "#.#...GGGG.RRR.YYY.gggggg.L.EEE...#.#",
   "  #..............................#   ",
   "#.#.####.####.####.####.####.####.#.#",
-  "#.#.#..#.#..#.#..#.#..#.#..#.#..#.#.#",
+  "#.#.#  #.#  #.#  #.#  #.#  #.#  #.#.#",
   "#...####.####.####.####.####.####...#",
   "#o..................................o#",
   "#.#####.#####.##########.#####.#####.#",
-  "#.#...#.#...#.#........#.#...#.#...#.#",
+  "#.#   #.#   #.#        #.#   #.#   #.#",
   "#....................................#",
   "######################################"
 ];
@@ -58,7 +55,7 @@ const WALL_COLORS = {
 const isWallCh = ch => Boolean(WALL_COLORS[ch]);
 const wrap = v => (v + COLS) % COLS;
 
-let grid, pts, lives, over, scared, muted = false, pac, ghosts, dir, ndir, lastT = 0, raf, ac = null;
+let grid, pts, lives, over, win, scared, muted = false, pac, ghosts, dir, ndir, lastT = 0, raf, ac = null;
 
 function beep(f, d) {
   if (muted) return;
@@ -78,6 +75,14 @@ function canMove(cx, cy, isGhost = false) {
   return true;
 }
 
+function countDots() {
+  let n = 0;
+  for (let r = 0; r < ROWS; r++)
+    for (let col = 0; col < COLS; col++)
+      if (grid[r][col] === "." || grid[r][col] === "o") n++;
+  return n;
+}
+
 function resetPos() {
   pac = { x: 19, y: 11, px: 19, py: 11 };
   dir = { x: -1, y: 0 };
@@ -93,7 +98,7 @@ function resetPos() {
 
 function reset() {
   grid = MAP.map(row => row.split(""));
-  pts = 0; lives = 3; over = false;
+  pts = 0; lives = 3; over = false; win = false;
   resetPos();
   if (raf) cancelAnimationFrame(raf);
   lastT = performance.now();
@@ -114,7 +119,9 @@ function step() {
 
   const cell = grid[pac.y][pac.x];
   if (cell === ".") { grid[pac.y][pac.x] = " "; pts += 10; beep(460, 0.03); }
-  else if (cell === "o") { grid[pac.y][pac.x] = " "; pts += 50; scared = 45; beep(260, 0.12); }
+  else if (cell === "o") { grid[pac.y][pac.x] = " "; pts += 50; scared = 38; beep(260, 0.12); }
+
+  if (countDots() === 0) { over = true; win = true; beep(660, 0.25); return; }
 
   for (const gh of ghosts) {
     gh.px = gh.x; gh.py = gh.y;
@@ -123,140 +130,5 @@ function step() {
     if (!opts.length) opts = all.filter(d => canMove(gh.x + d.x, gh.y + d.y, true));
     if (opts.length) {
       opts.sort((a, b) =>
-        Math.hypot(wrap(gh.x + a.x) - pac.x, gh.y + a.y - pac.y) -
-        Math.hypot(wrap(gh.x + b.x) - pac.x, gh.y + b.y - pac.y)
-      );
-      const m = scared > 0
-        ? opts[Math.floor(Math.random() * opts.length)]
-        : (Math.random() < 0.72 ? opts[0] : opts[Math.floor(Math.random() * opts.length)]);
-      gh.dx = m.x; gh.dy = m.y;
-      gh.x = wrap(gh.x + m.x); gh.y += m.y;
-    }
-    if (gh.x === pac.x && gh.y === pac.y) {
-      if (scared > 0) {
-        pts += 200; gh.x = 21; gh.y = 4; gh.px = 21; gh.py = 4; beep(700, 0.09);
-      } else {
-        lives--; beep(180, 0.25);
-        if (lives <= 0) over = true;
-        else resetPos();
-        return;
-      }
-    }
-  }
-}
-
-const lerp = (a, b, t) => Math.abs(b - a) > 2 ? b : a + (b - a) * t;
-
-function drawWalls() {
-  x.lineWidth = 2.5;
-  for (let r = 0; r < ROWS; r++) {
-    for (let col = 0; col < COLS; col++) {
-      const ch = grid[r][col];
-      const X = OX + col * T, Y = OY + r * T;
-      if (ch === "H") {
-        x.strokeStyle = "#f472b6";
-        x.beginPath(); x.moveTo(X, Y + T / 2); x.lineTo(X + T, Y + T / 2); x.stroke();
-        continue;
-      }
-      if (!isWallCh(ch)) continue;
-      x.strokeStyle = WALL_COLORS[ch];
-      const top = r > 0 && isWallCh(grid[r - 1][col]);
-      const bot = r < ROWS - 1 && isWallCh(grid[r + 1][col]);
-      const lft = col > 0 && isWallCh(grid[r][col - 1]);
-      const rgt = col < COLS - 1 && isWallCh(grid[r][col + 1]);
-      x.beginPath();
-      if (!top) { x.moveTo(X, Y + 2); x.lineTo(X + T, Y + 2); }
-      if (!bot) { x.moveTo(X, Y + T - 2); x.lineTo(X + T, Y + T - 2); }
-      if (!lft) { x.moveTo(X + 2, Y); x.lineTo(X + 2, Y + T); }
-      if (!rgt) { x.moveTo(X + T - 2, Y); x.lineTo(X + T - 2, Y + T); }
-      x.stroke();
-    }
-  }
-}
-
-function draw(t, now) {
-  x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
-  drawWalls();
-
-  for (let r = 0; r < ROWS; r++) {
-    for (let col = 0; col < COLS; col++) {
-      const v = grid[r][col];
-      const cx = OX + col * T + T / 2, cy = OY + r * T + T / 2;
-      if (v === ".") {
-        x.fillStyle = "#f5cfa0";
-        x.beginPath(); x.arc(cx, cy, 2.2, 0, 7); x.fill();
-      } else if (v === "o") {
-        x.fillStyle = "#f5cfa0";
-        x.beginPath(); x.arc(cx, cy, 5.2 + Math.sin(now * 0.008) * 1.1, 0, 7); x.fill();
-      }
-    }
-  }
-
-  const px = OX + (lerp(pac.px, pac.x, t) + 0.5) * T;
-  const py = OY + (lerp(pac.py, pac.y, t) + 0.5) * T;
-  const ang = dir.x === -1 ? Math.PI : dir.y === -1 ? -Math.PI / 2 : dir.y === 1 ? Math.PI / 2 : 0;
-  const m = (0.05 + Math.abs(Math.sin(now * 0.015)) * 0.22) * Math.PI;
-  x.save(); x.translate(px, py); x.rotate(ang); x.fillStyle = "#facc15";
-  x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 8, m, Math.PI * 2 - m); x.closePath(); x.fill(); x.restore();
-
-  for (const gh of ghosts) {
-    const gx = OX + (lerp(gh.px, gh.x, t) + 0.5) * T;
-    const gy = OY + (lerp(gh.py, gh.y, t) + 0.5) * T;
-    x.fillStyle = scared > 0 ? (scared < 10 && Math.floor(now / 120) % 2 ? "#fff" : "#2563eb") : gh.col;
-    x.beginPath(); x.arc(gx, gy - 1, 7.5, Math.PI, 0); x.lineTo(gx + 7.5, gy + 7.5); x.lineTo(gx - 7.5, gy + 7.5); x.closePath(); x.fill();
-    x.fillStyle = "#fff";
-    x.beginPath(); x.arc(gx - 2.5, gy - 2, 2, 0, 7); x.arc(gx + 2.5, gy - 2, 2, 0, 7); x.fill();
-    x.fillStyle = "#0f172a";
-    x.beginPath(); x.arc(gx - 2.5 + gh.dx * 0.8, gy - 2 + gh.dy * 0.8, 1, 0, 7);
-    x.arc(gx + 2.5 + gh.dx * 0.8, gy - 2 + gh.dy * 0.8, 1, 0, 7); x.fill();
-  }
-
-  x.fillStyle = "#cbd5e1"; x.font = "bold 18px monospace"; x.textAlign = "left";
-  x.fillText(String(pts), 14, 26);
-  x.textAlign = "right";
-  x.fillText(muted ? "🔇" : "🔊", c.width - 14, 26);
-
-  for (let i = 0; i < lives; i++) {
-    x.fillStyle = "#facc15";
-    x.beginPath(); x.arc(24 + i * 26, c.height - 18, 7.5, 0.25, 6.03);
-    x.lineTo(24 + i * 26, c.height - 18); x.fill();
-  }
-  x.fillStyle = "#ef4444";
-  x.beginPath(); x.arc(c.width - 26, c.height - 16, 5.5, 0, 7); x.arc(c.width - 17, c.height - 14, 5.5, 0, 7); x.fill();
-  x.strokeStyle = "#22c55e"; x.lineWidth = 1.8;
-  x.beginPath(); x.moveTo(c.width - 26, c.height - 21); x.lineTo(c.width - 20, c.height - 28); x.lineTo(c.width - 17, c.height - 19); x.stroke();
-
-  if (over) {
-    x.fillStyle = "rgba(0,0,0,0.7)"; x.fillRect(0, 0, c.width, c.height);
-    x.fillStyle = "#ef4444"; x.font = "bold 28px monospace"; x.textAlign = "center";
-    x.fillText("GAME OVER - PRESSIONE R", c.width / 2, c.height / 2);
-  }
-}
-
-function loop(now) {
-  const el = now - lastT;
-  if (el >= TICK) { step(); lastT = now - (el % TICK); }
-  draw(Math.min(1, (now - lastT) / TICK), now);
-  raf = requestAnimationFrame(loop);
-}
-
-c.addEventListener("click", e => {
-  if (e.offsetX > c.width - 50 && e.offsetY < 40) muted = !muted;
-  c.focus();
-});
-addEventListener("keydown", e => {
-  const k = e.key.toLowerCase();
-  if (["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
-  if (k === "arrowup" || k === "w") ndir = { x: 0, y: -1 };
-  if (k === "arrowdown" || k === "s") ndir = { x: 0, y: 1 };
-  if (k === "arrowleft" || k === "a") ndir = { x: -1, y: 0 };
-  if (k === "arrowright" || k === "d") ndir = { x: 1, y: 0 };
-  if (k === "m") muted = !muted;
-  if (k === "r") reset();
-});
-reset();
-</script>
-</body>
-</html>"""
-
-st.components.v1.html(HTML, height=460)
+        Math.hypot(wrap(gh
+        
