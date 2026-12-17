@@ -10,10 +10,10 @@ st.set_page_config(
 st.title("🐍 Labirinto das Cobrinhas")
 st.markdown(
     """
-    **Controles:**
+    **Controlos:**
     * **Setas direcionais (↑ ↓ ← →):** Movem a cobrinha pelo labirinto.
     * **Teclas `A` / `B`:** Trocam a cor da cobrinha (anterior / próxima).
-    * **Tecla `R` ou botão na tela:** Reinicia o jogo.
+    * **Tecla `R` ou botão no ecrã:** Reinicia o jogo.
     * **Objetivo:** Colete as bandeiras de países (+1 ponto cada; a velocidade sobe um pouco a cada bandeira) sem colidir consigo mesmo ou com as paredes internas do labirinto.
     """
 )
@@ -39,14 +39,14 @@ with col_info:
         "esteja focado antes de usar as setas."
     )
     st.caption(
-        "Nota técnica: Pygame e Panda3D não rodam em navegadores/Streamlit Cloud. "
-        "Este arquivo único usa HTML5 Canvas embarcado no Streamlit para funcionar "
+        "Nota técnica: Pygame e Panda3D não correm em navegadores/Streamlit Cloud. "
+        "Este ficheiro único usa HTML5 Canvas embebido no Streamlit para funcionar "
         "diretamente ao ser hospedado."
     )
 
 GAME_HTML = """
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-PT">
 <head>
 <meta charset="UTF-8" />
 <style>
@@ -156,6 +156,17 @@ GAME_HTML = """
     cursor: pointer;
   }
   .btn-secondary:hover { background: #3b4760; }
+  .js-error {
+    color: #fca5a5;
+    background: #450a0a;
+    border: 1px solid #dc2626;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    margin-top: 6px;
+    max-width: 600px;
+    display: none;
+  }
 </style>
 </head>
 <body>
@@ -183,8 +194,15 @@ GAME_HTML = """
     <button class="btn-secondary" id="nextColorBtn">Próxima Cor (B)</button>
     <button class="btn-secondary" id="restartBtn">Reiniciar (R)</button>
   </div>
+  <div class="js-error" id="jsErrorBox"></div>
 
 <script>
+  const jsErrorBox = document.getElementById("jsErrorBox");
+  window.addEventListener("error", (ev) => {
+    jsErrorBox.style.display = "block";
+    jsErrorBox.textContent = "Erro JS: " + ev.message + " (linha " + ev.lineno + ")";
+  });
+
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
@@ -197,41 +215,11 @@ GAME_HTML = """
   const SPEED_STEP_MS = 5;
 
   const COLORS = [
-    {
-      name: "Esmeralda",
-      light: "#4ade80",
-      base: "#15803d",
-      shadow: "#052e16",
-      stripe: "#bbf7d0"
-    },
-    {
-      name: "Safira",
-      light: "#38bdf8",
-      base: "#0369a1",
-      shadow: "#082f49",
-      stripe: "#bae6fd"
-    },
-    {
-      name: "Ametista",
-      light: "#c084fc",
-      base: "#7e22ce",
-      shadow: "#3b0764",
-      stripe: "#f3e8ff"
-    },
-    {
-      name: "Âmbar",
-      light: "#fbbf24",
-      base: "#b45309",
-      shadow: "#451a03",
-      stripe: "#fef08a"
-    },
-    {
-      name: "Rubi",
-      light: "#fb7185",
-      base: "#be123c",
-      shadow: "#4c0519",
-      stripe: "#fecdd3"
-    }
+    { name: "Esmeralda", light: "#4ade80", base: "#15803d", shadow: "#052e16", stripe: "#bbf7d0" },
+    { name: "Safira", light: "#38bdf8", base: "#0369a1", shadow: "#082f49", stripe: "#bae6fd" },
+    { name: "Ametista", light: "#c084fc", base: "#7e22ce", shadow: "#3b0764", stripe: "#f3e8ff" },
+    { name: "Âmbar", light: "#fbbf24", base: "#b45309", shadow: "#451a03", stripe: "#fef08a" },
+    { name: "Rubi", light: "#fb7185", base: "#be123c", shadow: "#4c0519", stripe: "#fecdd3" }
   ];
 
   const FLAGS = [
@@ -394,7 +382,6 @@ GAME_HTML = """
       for (let s = 0; s < steps; s++) {
         const u = s / steps;
         spine.push({
-spine.push({
           x: a.x + (b.x - a.x) * u,
           y: a.y + (b.y - a.y) * u
         });
