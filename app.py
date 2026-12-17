@@ -542,3 +542,136 @@ GAME_HTML = """
     ctx.stroke();
 
     // Brilho no alto do cranio
+// Brilho no alto do cranio
+    ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+    ctx.beginPath();
+    ctx.ellipse(0.5, -2.4, 5.2, 2.2, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Narinas
+    ctx.fillStyle = c.shadow;
+    ctx.beginPath();
+    ctx.arc(GRID * 0.4, -2.5, 1.05, 0, Math.PI * 2);
+    ctx.arc(GRID * 0.4, 2.5, 1.05, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Olhos com escama supraocular, íris e pupila vertical
+    [-1, 1].forEach(side => {
+      const ex = GRID * 0.06;
+      const ey = side * (GRID * 0.28);
+
+      ctx.fillStyle = c.light;
+      ctx.beginPath();
+      ctx.ellipse(ex - 0.6, ey, 4.0, 2.5, side * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(ex + 0.5, ey, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#090d16";
+      ctx.beginPath();
+      ctx.ellipse(ex + 0.8, ey, 0.85, 2.15, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(ex + 1.35, ey - 1.05, 0.75, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.restore();
+  }
+
+  function drawScene(t, now) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = "#1c2433";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= canvas.width; x += GRID) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= canvas.height; y += GRID) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+    }
+
+    for (const w of WALLS) {
+      const wx = w.x * GRID;
+      const wy = w.y * GRID;
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(wx + 1, wy + 1, GRID - 2, GRID - 2);
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(wx + 2, wy + 2, GRID - 4, 5);
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(wx + 1.5, wy + 1.5, GRID - 3, GRID - 3);
+    }
+
+    const pulse = 1 + Math.sin(now * 0.006) * 0.08;
+    ctx.save();
+    ctx.translate(fruit.x * GRID + GRID / 2, fruit.y * GRID + GRID / 2);
+    ctx.scale(pulse, pulse);
+    ctx.font = "16px serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(fruit.data.emoji, 0, 1);
+    ctx.restore();
+
+    drawRealisticSnake(COLORS[colorIndex], t, now);
+  }
+
+  function loop(now) {
+    const tickMs = getCurrentTickMs();
+    if (!gameOver) {
+      const elapsed = now - lastStepTime;
+      if (elapsed >= tickMs) {
+        step();
+        lastStepTime = now - (elapsed % tickMs);
+      }
+      const t = Math.min(1, (now - lastStepTime) / tickMs);
+      drawScene(t, now);
+    } else {
+      drawScene(1, now);
+    }
+    animId = requestAnimationFrame(loop);
+  }
+
+  function changeColor(delta) {
+    colorIndex = (colorIndex + delta + COLORS.length) % COLORS.length;
+    updateColorUI();
+  }
+
+  window.addEventListener("keydown", (e) => {
+    const key = e.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+      e.preventDefault();
+    }
+    if (key === "arrowup" && dir.y === 0) nextDir = { x: 0, y: -1 };
+    else if (key === "arrowdown" && dir.y === 0) nextDir = { x: 0, y: 1 };
+    else if (key === "arrowleft" && dir.x === 0) nextDir = { x: -1, y: 0 };
+    else if (key === "arrowright" && dir.x === 0) nextDir = { x: 1, y: 0 };
+    else if (key === "a") changeColor(-1);
+    else if (key === "b") changeColor(1);
+    else if (key === "r") resetGame();
+  });
+
+  document.getElementById("prevColorBtn").addEventListener("click", () => changeColor(-1));
+  document.getElementById("nextColorBtn").addEventListener("click", () => changeColor(1));
+  document.getElementById("restartBtn").addEventListener("click", resetGame);
+  document.getElementById("restartOverlayBtn").addEventListener("click", resetGame);
+
+  resetGame();
+</script>
+</body>
+</html>
+"""
+
+with col_jogo:
+    st.iframe(GAME_HTML, height=560)
