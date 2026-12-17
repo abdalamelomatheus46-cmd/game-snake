@@ -146,12 +146,9 @@ GAME_HTML = """
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
-  // Grade clássica 28 colunas x 31 linhas (560x620 com TILE = 20)
   const TILE = 20;
   const STEP_MS = 122;
 
-  // Legenda do mapa:
-  // # = parede, . = pastilha, o = power pellet, ' ' = vazio, G = porta da casa, H = interior da casa
   const CLASSIC_TEMPLATE = [
     "############################",
     "#............##............#",
@@ -190,13 +187,12 @@ GAME_HTML = """
   const COLS = CLASSIC_TEMPLATE[0].length;
 
   const DIRS = [
-    { x: 0, y: -1 }, // UP
-    { x: -1, y: 0 }, // LEFT
-    { x: 0, y: 1 },  // DOWN
-    { x: 1, y: 0 }   // RIGHT
+    { x: 0, y: -1 },
+    { x: -1, y: 0 },
+    { x: 0, y: 1 },
+    { x: 1, y: 0 }
   ];
 
-  // Som retrô simples via Web Audio API
   let audioCtx = null;
   let soundEnabled = true;
 
@@ -286,12 +282,6 @@ GAME_HTML = """
     return x;
   }
 
-  function isWallTile(x, y) {
-    if (y < 0 || y >= ROWS) return true;
-    const wx = wrapX(x);
-    return map[y][wx] === "#";
-  }
-
   function canPacmanMove(x, y) {
     if (y < 0 || y >= ROWS) return false;
     const wx = wrapX(x);
@@ -348,173 +338,4 @@ GAME_HTML = """
         dir: { x: 0, y: 1 },
         scatterTarget: { x: 27, y: 30 },
         exitingHouse: false,
-        eaten: false,
-        releaseStep: 18
-      },
-      {
-        name: "Clyde",
-        x: 15, y: 14, prevX: 15, prevY: 14,
-        color: "#ffb852",
-        dir: { x: 0, y: 1 },
-        scatterTarget: { x: 0, y: 30 },
-        exitingHouse: false,
-        eaten: false,
-        releaseStep: 30
-      }
-    ];
-
-    frightenedSteps = 0;
-    eatGhostCombo = 0;
-    modeTimerSteps = 0;
-    isScatterMode = true;
-    popups = [];
-    if (!keepLevel) {
-      bonusFruit = null;
-    }
-  }
-
-  function startNewGame() {
-    map = buildMap();
-    score = 0;
-    level = 1;
-    lives = 3;
-    gameOver = false;
-    stepCount = 0;
-    bonusFruit = null;
-    resetActors(false);
-    updateHUD();
-    overlayEl.classList.remove("show");
-    lastStepTime = performance.now();
-    if (animId) cancelAnimationFrame(animId);
-    canvas.focus();
-    animId = requestAnimationFrame(loop);
-  }
-
-  function advanceLevel() {
-    level += 1;
-    map = buildMap();
-    bonusFruit = null;
-    resetActors(false);
-    updateHUD();
-    playTone(520, 0.14, "square", 0.04, 780);
-  }
-
-  function updateHUD() {
-    if (score > highScore) highScore = score;
-    scoreEl.textContent = String(score).padStart(2, "0");
-    highScoreEl.textContent = String(highScore).padStart(2, "0");
-    levelEl.textContent = level;
-    livesEl.textContent = lives;
-  }
-
-  function addScore(pts) {
-    score += pts;
-    updateHUD();
-  }
-
-  function addPopup(text, tileX, tileY, color = "#fde047") {
-    popups.push({
-      text,
-      x: tileX * TILE + TILE / 2,
-      y: tileY * TILE + TILE / 2,
-      color,
-      ttl: 12
-    });
-  }
-
-  function finishGame() {
-    gameOver = true;
-    overlayTitleEl.textContent = "GAME OVER";
-    finalScoreEl.textContent = score;
-    overlayEl.classList.add("show");
-    playTone(300, 0.25, "sawtooth", 0.04, 110);
-  }
-
-  function getGhostTarget(g) {
-    if (g.eaten) {
-      return { x: 13.5, y: 11 };
-    }
-    if (isScatterMode) {
-      return g.scatterTarget;
-    }
-    const blinky = ghosts[0];
-    if (g.name === "Blinky") {
-      return { x: pacman.x, y: pacman.y };
-    }
-    if (g.name === "Pinky") {
-      return {
-        x: pacman.x + pacman.dir.x * 4,
-        y: pacman.y + pacman.dir.y * 4
-      };
-    }
-    if (g.name === "Inky") {
-      const aheadX = pacman.x + pacman.dir.x * 2;
-      const aheadY = pacman.y + pacman.dir.y * 2;
-      return {
-        x: aheadX + (aheadX - blinky.x),
-        y: aheadY + (aheadY - blinky.y)
-      };
-    }
-    // Clyde: persegue se distância > 8 tiles, senão vai ao canto inferior esquerdo
-    const dist = Math.hypot(g.x - pacman.x, g.y - pacman.y);
-    return dist > 8 ? { x: pacman.x, y: pacman.y } : g.scatterTarget;
-  }
-
-  function moveGhosts() {
-    for (const g of ghosts) {
-      g.prevX = g.x;
-      g.prevY = g.y;
-
-      // Se fantasma comido voltou à porta da casa, entra e recupera
-      if (g.eaten && Math.abs(g.x - 13) <= 1 && g.y >= 11 && g.y <= 14) {
-        if (g.y < 14) {
-          g.x = 13;
-          g.y += 1;
-          continue;
-        } else {
-          g.eaten = false;
-          g.exitingHouse = true;
-        }
-      }
-
-      // Liberação da casa dos fantasmas
-      const insideHouse = map[g.y][wrapX(g.x)] === "H" || map[g.y][wrapX(g.x)] === "G";
-      if (insideHouse && !g.eaten) {
-        if (stepCount >= g.releaseStep) {
-          g.exitingHouse = true;
-          if (g.x < 13) {
-            g.x += 1;
-            g.dir = { x: 1, y: 0 };
-            continue;
-          } else if (g.x > 14) {
-            g.x -= 1;
-            g.dir = { x: -1, y: 0 };
-            continue;
-          } else if (g.y > 11) {
-            g.y -= 1;
-            g.dir = { x: 0, y: -1 };
-            continue;
-          } else {
-            g.exitingHouse = false;
-          }
-        } else {
-          const nextY = g.y + g.dir.y;
-          if (nextY >= 13 && nextY <= 15) {
-            g.y = nextY;
-          } else {
-            g.dir = { x: 0, y: -g.dir.y };
-            g.y += g.dir.y;
-          }
-          continue;
-        }
-      }
-
-      const validDirs = DIRS.filter(d => {
-        const nx = wrapX(g.x + d.x);
-        const ny = g.y + d.y;
-        return canGhostMove(nx, ny, g);
-      });
-
-      const noReverse = validDirs.filter(d => !(d.x === -g.dir.x && d.y === -g.dir.y));
-      const candidates = noReverse.length > 0 ? noReverse : validDirs;
-      if (candidates.length === 0) continue;
+        eaten
