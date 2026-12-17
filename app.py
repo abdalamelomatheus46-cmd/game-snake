@@ -93,7 +93,7 @@ GAME_HTML = """
     max-width: 100%;
   }
   canvas {
-    background: #141923;
+    background: #111622;
     border: 3px solid #3a455d;
     border-radius: 8px;
     display: block;
@@ -163,7 +163,7 @@ GAME_HTML = """
     <div class="hud-item">⚡ Vel.: <span id="speedBadge">1.0x</span></div>
     <div class="hud-item">🍉 Fruta: <span id="fruitName">🍎 Maçã</span></div>
     <div class="hud-item">
-      🎨 Cor: <span id="colorName">Verde Oliva</span>
+      🎨 Cor: <span id="colorName">Esmeralda</span>
       <span class="hud-badge" id="colorSwatch"></span>
     </div>
   </div>
@@ -197,44 +197,39 @@ GAME_HTML = """
 
   const COLORS = [
     {
-      name: "Verde Oliva",
-      light: "#65a30d",
-      base: "#3f6212",
-      shadow: "#1a2e05",
-      pattern: "#a3e635",
-      belly: "#bef264"
+      name: "Esmeralda",
+      light: "#4ade80",
+      base: "#15803d",
+      shadow: "#052e16",
+      stripe: "#bbf7d0"
     },
     {
-      name: "Azul Cobalto",
+      name: "Safira",
       light: "#38bdf8",
       base: "#0369a1",
       shadow: "#082f49",
-      pattern: "#bae6fd",
-      belly: "#e0f2fe"
+      stripe: "#bae6fd"
     },
     {
-      name: "Roxo Real",
+      name: "Ametista",
       light: "#c084fc",
       base: "#7e22ce",
       shadow: "#3b0764",
-      pattern: "#f3e8ff",
-      belly: "#fae8ff"
+      stripe: "#f3e8ff"
     },
     {
-      name: "Ouro / Âmbar",
+      name: "Âmbar",
       light: "#fbbf24",
       base: "#b45309",
       shadow: "#451a03",
-      pattern: "#fef08a",
-      belly: "#fef9c3"
+      stripe: "#fef08a"
     },
     {
-      name: "Coral / Carmim",
+      name: "Rubi",
       light: "#fb7185",
       base: "#be123c",
       shadow: "#4c0519",
-      pattern: "#fecdd3",
-      belly: "#ffe4e6"
+      stripe: "#fecdd3"
     }
   ];
 
@@ -375,147 +370,181 @@ GAME_HTML = """
     return a + (b - a) * t;
   }
 
-  function getInterpolatedPoints(t, now) {
-    const pts = [];
-    const total = snake.length;
-    for (let i = 0; i < total; i++) {
+  function sampleSpine(t, now) {
+    const raw = [];
+    for (let i = 0; i < snake.length; i++) {
       const curr = snake[i];
       const prev = prevSnake[Math.min(i, prevSnake.length - 1)] || curr;
       const gx = lerpCoord(prev.x, curr.x, t);
       const gy = lerpCoord(prev.y, curr.y, t);
-
-      // Ondulação lateral sutil no corpo e na cauda
-      const waveAmp = i === 0 ? 0.4 : Math.min(2.6, i * 0.22);
-      const wave = Math.sin(now * 0.011 - i * 0.75) * waveAmp;
-      const perpX = -dir.y;
-      const perpY = dir.x;
-
-      pts.push({
-        x: gx * GRID + GRID / 2 + perpX * wave,
-        y: gy * GRID + GRID / 2 + perpY * wave
+      raw.push({
+        x: gx * GRID + GRID / 2,
+        y: gy * GRID + GRID / 2
       });
     }
-    return pts;
+
+    // Divide trechos contíguos em pontos intermediários para curva lisa
+    const spine = [];
+    for (let i = 0; i < raw.length - 1; i++) {
+      const a = raw[i];
+      const b = raw[i + 1];
+      if (Math.hypot(b.x - a.x, b.y - a.y) > GRID * 2) break;
+      const steps = 4;
+      for (let s = 0; s < steps; s++) {
+        const u = s / steps;
+        spine.push({
+          x: a.x + (b.x - a.x) * u,
+          y: a.y + (b.y - a.y) * u
+        });
+      }
+    }
+    if (raw.length > 0) {
+      const last = raw[raw.length - 1];
+      const prevLast = spine[spine.length - 1];
+      if (!prevLast || Math.hypot(last.x - prevLast.x, last.y - prevLast.y) <= GRID * 2) {
+        spine.push(last);
+      }
+    }
+
+    // Ondulação sutil ao longo da coluna (zero no pescoço/cabeça)
+    const n = spine.length;
+    for (let i = 0; i < n; i++) {
+      const p = spine[i];
+      const next = spine[Math.min(n - 1, i + 1)];
+      const prev = spine[Math.max(0, i - 1)];
+      const tx = next.x - prev.x;
+      const ty = next.y - prev.y;
+      const len = Math.hypot(tx, ty) || 1;
+      const nx = -ty / len;
+      const ny = tx / len;
+
+      const prog = i / Math.max(n - 1, 1);
+      const amp = Math.sin(Math.min(1, prog * 1.25) * Math.PI) * 1.6;
+      const wave = Math.sin(now * 0.01 - i * 0.28) * amp;
+      p.x += nx * wave;
+      p.y += ny * wave;
+    }
+
+    return spine;
   }
 
-  function drawRealisticSnake(c, t, now) {
-    if (snake.length === 0) return;
-    const pts = getInterpolatedPoints(t, now);
-    const total = pts.length;
+  function drawSleekSnake(c, t, now) {
+    const spine = sampleSpine(t, now);
+    if (spine.length < 2) return;
 
-    // 1. Sombra suave no chão
+    const n = spine.length;
+    const leftPts = [];
+    const rightPts = [];
+    const halfWidths = [];
+
+    for (let i = 0; i < n; i++) {
+      const curr = spine[i];
+      const prev = spine[Math.max(0, i - 1)];
+      const next = spine[Math.min(n - 1, i + 1)];
+      const dx = next.x - prev.x;
+      const dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+
+      const prog = i / Math.max(n - 1, 1);
+      // Largura vai de ~8.2px no pescoço até ~1.8px na ponta da cauda
+      const hw = Math.max(1.8, 8.2 * Math.pow(1 - prog, 0.72));
+      halfWidths.push(hw);
+
+      leftPts.push({ x: curr.x + nx * hw, y: curr.y + ny * hw });
+      rightPts.push({ x: curr.x - nx * hw, y: curr.y - ny * hw });
+    }
+
+    // 1. Língua bifurcada fina
+    if (!gameOver) {
+      const head = spine[0];
+      const angle = Math.atan2(dir.y, dir.x);
+      const cycle = Math.sin(now * 0.011);
+      if (cycle > 0.15) {
+        const ext = 4 + (cycle - 0.15) * 6;
+        ctx.save();
+        ctx.translate(head.x, head.y);
+        ctx.rotate(angle);
+        ctx.strokeStyle = "#f43f5e";
+        ctx.lineWidth = 1.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(9, 0);
+        ctx.lineTo(9 + ext, 0);
+        ctx.lineTo(9 + ext + 3, -2.5);
+        ctx.moveTo(9 + ext, 0);
+        ctx.lineTo(9 + ext + 3, 2.5);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 2. Corpo contínuo com contorno único (sem bolinhas soltas)
+    const bodyGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    bodyGrad.addColorStop(0, c.light);
+    bodyGrad.addColorStop(0.5, c.base);
+    bodyGrad.addColorStop(1, c.shadow);
+
     ctx.save();
-    for (let i = total - 1; i >= 0; i--) {
-      const ratio = i / Math.max(total - 1, 1);
-      const r = Math.max(3.2, (GRID * 0.45) * (1 - ratio * 0.56));
-      ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+    ctx.beginPath();
+    ctx.moveTo(leftPts[0].x, leftPts[0].y);
+    for (let i = 1; i < n; i++) {
+      ctx.lineTo(leftPts[i].x, leftPts[i].y);
+    }
+    // Ponta afilada da cauda
+    const tail = spine[n - 1];
+    const beforeTail = spine[n - 2];
+    const tailAngle = Math.atan2(tail.y - beforeTail.y, tail.x - beforeTail.x);
+    ctx.lineTo(tail.x + Math.cos(tailAngle) * 4, tail.y + Math.sin(tailAngle) * 4);
+
+    for (let i = n - 1; i >= 0; i--) {
+      ctx.lineTo(rightPts[i].x, rightPts[i].y);
+    }
+    ctx.closePath();
+
+    ctx.fillStyle = bodyGrad;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = c.shadow;
+    ctx.stroke();
+
+    // 3. Padrão dorsal contínuo ao longo do corpo
+    ctx.clip();
+    for (let i = 3; i < n - 3; i += 4) {
+      const p = spine[i];
+      const next = spine[Math.min(n - 1, i + 1)];
+      const ang = Math.atan2(next.y - p.y, next.x - p.x);
+      const w = halfWidths[i] * 0.52;
+      if (w < 1.5) continue;
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = c.stripe;
+      ctx.globalAlpha = 0.35;
       ctx.beginPath();
-      ctx.arc(pts[i].x + 2, pts[i].y + 4.5, r, 0, Math.PI * 2);
+      ctx.moveTo(w * 1.3, 0);
+      ctx.lineTo(0, -w);
+      ctx.lineTo(-w * 1.3, 0);
+      ctx.lineTo(0, w);
+      ctx.closePath();
       ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
 
-    // 2. Língua bifurcada animada
-    if (!gameOver) {
-      const headPt = pts[0];
-      const angle = Math.atan2(dir.y, dir.x);
-      const flick = Math.sin(now * 0.013);
-      if (flick > -0.2) {
-        const ext = 5 + Math.max(0, flick) * 7.5;
-        const fork = 3.4;
-        ctx.save();
-        ctx.translate(headPt.x, headPt.y);
-        ctx.rotate(angle);
-
-        ctx.strokeStyle = "#e11d48";
-        ctx.lineWidth = 1.8;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(GRID * 0.48, 0);
-        ctx.lineTo(GRID * 0.48 + ext, 0);
-        ctx.lineTo(GRID * 0.48 + ext + 3.6, -fork);
-        ctx.moveTo(GRID * 0.48 + ext, 0);
-        ctx.lineTo(GRID * 0.48 + ext + 3.6, fork);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    // 3. Corpo com gradiente volumétrico, manchas dorsais e escamas
-    for (let i = total - 1; i >= 1; i--) {
-      const pCurr = pts[i];
-      const pPrev = pts[i - 1];
-      const dist = Math.hypot(pCurr.x - pPrev.x, pCurr.y - pPrev.y);
-      if (dist > GRID * 2) continue;
-
-      const ratio = i / Math.max(total - 1, 1);
-      const neckBulge = i === 1 ? 1.07 : 1.0;
-      const radius = Math.max(3.0, (GRID * 0.46) * neckBulge * (1 - ratio * 0.6));
-
-      const grad = ctx.createRadialGradient(
-        pCurr.x - radius * 0.35,
-        pCurr.y - radius * 0.35,
-        radius * 0.1,
-        pCurr.x,
-        pCurr.y,
-        radius
-      );
-      grad.addColorStop(0, c.light);
-      grad.addColorStop(0.62, c.base);
-      grad.addColorStop(1, c.shadow);
-
-      // Conector cilíndrico entre segmentos
-      ctx.strokeStyle = c.base;
-      ctx.lineWidth = radius * 1.92;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(pPrev.x, pPrev.y);
-      ctx.lineTo(pCurr.x, pCurr.y);
-      ctx.stroke();
-
-      // Segmento arredondado com sombreamento
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(pCurr.x, pCurr.y, radius, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Desenho dorsal + escamas sobrepostas
-      if (i < total - 1 && radius > 3.8) {
-        const segAngle = Math.atan2(pPrev.y - pCurr.y, pPrev.x - pCurr.x);
-        ctx.save();
-        ctx.translate(pCurr.x, pCurr.y);
-        ctx.rotate(segAngle);
-
-        // Mancha dorsal
-        ctx.fillStyle = c.pattern;
-        ctx.globalAlpha = 0.38;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, radius * 0.56, radius * 0.34, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Contorno de escama
-        ctx.globalAlpha = 0.55;
-        ctx.strokeStyle = c.shadow;
-        ctx.lineWidth = 1.0;
-        ctx.beginPath();
-        ctx.arc(radius * 0.15, 0, radius * 0.55, -0.85, 0.85);
-        ctx.stroke();
-
-        ctx.restore();
-      }
-    }
-
-    // 4. Cabeça de réptil detalhada
-    const headPt = pts[0];
+    // 4. Cabeça esculpida elegante
+    const head = spine[0];
     const angle = Math.atan2(dir.y, dir.x);
 
     ctx.save();
-    ctx.translate(headPt.x, headPt.y);
+    ctx.translate(head.x, head.y);
     ctx.rotate(angle);
 
-    const headGrad = ctx.createLinearGradient(-9, -9, 11, 9);
+    const headGrad = ctx.createLinearGradient(-8, -8, 11, 8);
     headGrad.addColorStop(0, c.light);
-    headGrad.addColorStop(0.58, c.base);
+    headGrad.addColorStop(0.65, c.base);
     headGrad.addColorStop(1, c.shadow);
 
     ctx.fillStyle = headGrad;
@@ -523,61 +552,39 @@ GAME_HTML = """
     ctx.lineWidth = 1.6;
 
     ctx.beginPath();
-    ctx.moveTo(GRID * 0.6, 0);
-    ctx.bezierCurveTo(GRID * 0.36, -GRID * 0.35, -GRID * 0.16, -GRID * 0.58, -GRID * 0.46, -GRID * 0.36);
-    ctx.quadraticCurveTo(-GRID * 0.53, 0, -GRID * 0.46, GRID * 0.36);
-    ctx.bezierCurveTo(-GRID * 0.16, GRID * 0.58, GRID * 0.36, GRID * 0.35, GRID * 0.6, 0);
+    ctx.moveTo(11.5, 0);
+    ctx.bezierCurveTo(8, -6.5, -2, -9.8, -8.5, -7.2);
+    ctx.quadraticCurveTo(-10, 0, -8.5, 7.2);
+    ctx.bezierCurveTo(-2, 9.8, 8, 6.5, 11.5, 0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Escamas cefálicas sutis
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-2, -4.5);
-    ctx.lineTo(3.5, -2.2);
-    ctx.moveTo(-2, 4.5);
-    ctx.lineTo(3.5, 2.2);
-    ctx.stroke();
-
-    // Brilho no alto do cranio
-// Brilho no alto do cranio
-    ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
-    ctx.beginPath();
-    ctx.ellipse(0.5, -2.4, 5.2, 2.2, -0.1, 0, Math.PI * 2);
-    ctx.fill();
-
     // Narinas
     ctx.fillStyle = c.shadow;
     ctx.beginPath();
-    ctx.arc(GRID * 0.4, -2.5, 1.05, 0, Math.PI * 2);
-    ctx.arc(GRID * 0.4, 2.5, 1.05, 0, Math.PI * 2);
+    ctx.arc(7.5, -2.3, 1.0, 0, Math.PI * 2);
+    ctx.arc(7.5, 2.3, 1.0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Olhos com escama supraocular, íris e pupila vertical
+    // Olhos nítidos
     [-1, 1].forEach(side => {
-      const ex = GRID * 0.06;
-      const ey = side * (GRID * 0.28);
+      const ex = 1.2;
+      const ey = side * 5.2;
 
-      ctx.fillStyle = c.light;
+      ctx.fillStyle = "#fef08a";
       ctx.beginPath();
-      ctx.ellipse(ex - 0.6, ey, 4.0, 2.5, side * 0.22, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#facc15";
-      ctx.beginPath();
-      ctx.arc(ex + 0.5, ey, 2.7, 0, Math.PI * 2);
+      ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = "#090d16";
       ctx.beginPath();
-      ctx.ellipse(ex + 0.8, ey, 0.85, 2.15, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex + 0.3, ey, 0.85, 2.0, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.arc(ex + 1.35, ey - 1.05, 0.75, 0, Math.PI * 2);
+      ctx.arc(ex + 0.8, ey - 0.9, 0.65, 0, Math.PI * 2);
       ctx.fill();
     });
 
@@ -587,7 +594,7 @@ GAME_HTML = """
   function drawScene(t, now) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    ctx.strokeStyle = "#1c2433";
+    ctx.strokeStyle = "#182030";
     ctx.lineWidth = 1;
     for (let x = 0; x <= canvas.width; x += GRID) {
       ctx.beginPath();
@@ -605,11 +612,11 @@ GAME_HTML = """
     for (const w of WALLS) {
       const wx = w.x * GRID;
       const wy = w.y * GRID;
-      ctx.fillStyle = "#334155";
+      ctx.fillStyle = "#2b374b";
       ctx.fillRect(wx + 1, wy + 1, GRID - 2, GRID - 2);
-      ctx.fillStyle = "#475569";
-      ctx.fillRect(wx + 2, wy + 2, GRID - 4, 5);
-      ctx.strokeStyle = "#1e293b";
+      ctx.fillStyle = "#3f4f6b";
+      ctx.fillRect(wx + 2, wy + 2, GRID - 4, 4);
+      ctx.strokeStyle = "#172030";
       ctx.lineWidth = 1;
       ctx.strokeRect(wx + 1.5, wy + 1.5, GRID - 3, GRID - 3);
     }
@@ -624,7 +631,7 @@ GAME_HTML = """
     ctx.fillText(fruit.data.emoji, 0, 1);
     ctx.restore();
 
-    drawRealisticSnake(COLORS[colorIndex], t, now);
+    drawSleekSnake(COLORS[colorIndex], t, now);
   }
 
   function loop(now) {
