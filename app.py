@@ -1,6 +1,5 @@
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 st.set_page_config(
     page_title="Labirinto das Cobrinhas",
@@ -33,7 +32,7 @@ col_jogo, col_info = st.columns([3, 1])
 
 with col_info:
     st.subheader("📋 Tabela de Frutas")
-    st.dataframe(dados_frutas, hide_index=True, use_container_width=True)
+    st.dataframe(dados_frutas, hide_index=True, width="stretch")
     st.info(
         "💡 Clique dentro da área do jogo para garantir que o teclado "
         "esteja focado antes de usar as setas."
@@ -259,7 +258,6 @@ GAME_HTML = """
   let gameOver = false;
   let lastStepTime = 0;
   let animId = null;
-  let animClock = 0;
 
   const scoreEl = document.getElementById("score");
   const finalScoreEl = document.getElementById("finalScore");
@@ -347,10 +345,274 @@ GAME_HTML = """
       score += 1;
       scoreEl.textContent = score;
       spawnFruit();
-      // Garante que prevSnake tenha o mesmo tamanho após crescer
       prevSnake.push({ ...prevSnake[prevSnake.length - 1] });
     } else {
       snake.pop();
+    }
+  }
+
+  function lerpCoord(a, b, t) {
+    if (Math.abs(b - a) > 2) return b;
+    return a + (b - a) * t;
+  }
+
+  function getInterpolatedPoints(t) {
+    const pts = [];
+    const total = snake.length;
+    for (let i = 0; i < total; i++) {
+      const curr = snake[i];
+      const prev = prevSnake[Math.min(i, prevSnake.length - 1)] || curr;
+      const gx = lerpCoord(prev.x, curr.x, t);
+      const gy = lerpCoord(prev.y, curr.y, t);
+      pts.push({
+        x: gx * GRID + GRID / 2,
+        y: gy * GRID + GRID / 2
+      });
+    }
+    return pts;
+  }
+
+  function drawRealisticSnake(c, t, now) {
+    if (snake.length === 0) return;
+    const pts = getInterpolatedPoints(t);
+    const total = pts.length;
+
+    ctx.save();
+    for (let i = total - 1; i >= 0; i--) {
+      const ratio = i / Math.max(total - 1, 1);
+      const r = Math.max(3.5, (GRID * 0.45) * (1 - ratio * 0.55));
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.arc(pts[i].x + 2, pts[i].y + 4, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    if (!gameOver) {
+      const headPt = pts[0];
+      const angle = Math.atan2(dir.y, dir.x);
+      const flick = Math.sin(now * 0.012);
+      if (flick > -0.25) {
+        const ext = 5 + Math.max(0, flick) * 7;
+        const fork = 3.2;
+        ctx.save();
+        ctx.translate(headPt.x, headPt.y);
+        ctx.rotate(angle);
+
+        ctx.strokeStyle = "#e11d48";
+        ctx.lineWidth = 1.8;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(GRID * 0.48, 0);
+        ctx.lineTo(GRID * 0.48 + ext, 0);
+        ctx.lineTo(GRID * 0.48 + ext + 3.5, -fork);
+        ctx.moveTo(GRID * 0.48 + ext, 0);
+        ctx.lineTo(GRID * 0.48 + ext + 3.5, fork);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    for (let i = total - 1; i >= 1; i--) {
+      const pCurr = pts[i];
+      const pPrev = pts[i - 1];
+      const dist = Math.hypot(pCurr.x - pPrev.x, pCurr.y - pPrev.y);
+      if (dist > GRID * 2) continue;
+
+      const ratio = i / Math.max(total - 1, 1);
+      const neckBulge = i === 1 ? 1.06 : 1.0;
+      const radius = Math.max(3.2, (GRID * 0.45) * neckBulge * (1 - ratio * 0.58));
+
+      const grad = ctx.createRadialGradient(
+        pCurr.x - radius * 0.3,
+        pCurr.y - radius * 0.35,
+        radius * 0.1,
+        pCurr.x,
+        pCurr.y,
+        radius
+      );
+      grad.addColorStop(0, c.light);
+      grad.addColorStop(0.65, c.base);
+      grad.addColorStop(1, c.shadow);
+
+      ctx.strokeStyle = c.base;
+      ctx.lineWidth = radius * 1.9;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(pPrev.x, pPrev.y);
+      ctx.lineTo(pCurr.x, pCurr.y);
+      ctx.stroke();
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(pCurr.x, pCurr.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (i < total - 1 && radius > 4.2) {
+        const segAngle = Math.atan2(pPrev.y - pCurr.y, pPrev.x - pCurr.x);
+        ctx.save();
+        ctx.translate(pCurr.x, pCurr.y);
+        ctx.rotate(segAngle);
+        ctx.fillStyle = c.pattern;
+        ctx.globalAlpha = 0.42;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radius * 0.55, radius * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    const headPt = pts[0];
+    const angle = Math.atan2(dir.y, dir.x);
+
+    ctx.save();
+    ctx.translate(headPt.x, headPt.y);
+    ctx.rotate(angle);
+
+    const headGrad = ctx.createLinearGradient(-9, -9, 10, 9);
+    headGrad.addColorStop(0, c.light);
+    headGrad.addColorStop(0.6, c.base);
+    headGrad.addColorStop(1, c.shadow);
+
+    ctx.fillStyle = headGrad;
+    ctx.strokeStyle = c.shadow;
+    ctx.lineWidth = 1.6;
+
+    ctx.beginPath();
+    ctx.moveTo(GRID * 0.58, 0);
+    ctx.bezierCurveTo(GRID * 0.35, -GRID * 0.34, -GRID * 0.15, -GRID * 0.56, -GRID * 0.45, -GRID * 0.36);
+    ctx.quadraticCurveTo(-GRID * 0.52, 0, -GRID * 0.45, GRID * 0.36);
+    ctx.bezierCurveTo(-GRID * 0.15, GRID * 0.56, GRID * 0.35, GRID * 0.34, GRID * 0.58, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.beginPath();
+    ctx.ellipse(0, -2.5, 5.5, 2.5, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = c.shadow;
+    ctx.beginPath();
+    ctx.arc(GRID * 0.38, -2.6, 1.0, 0, Math.PI * 2);
+    ctx.arc(GRID * 0.38, 2.6, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    [-1, 1].forEach(side => {
+      const ex = GRID * 0.06;
+      const ey = side * (GRID * 0.27);
+
+      ctx.fillStyle = c.light;
+      ctx.beginPath();
+      ctx.ellipse(ex - 0.5, ey, 3.8, 2.4, side * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(ex + 0.5, ey, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#090d16";
+      ctx.beginPath();
+      ctx.ellipse(ex + 0.8, ey, 0.85, 2.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(ex + 1.3, ey - 1.0, 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.restore();
+  }
+
+  function drawScene(t, now) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = "#1c2433";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= canvas.width; x += GRID) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= canvas.height; y += GRID) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+    }
+
+    for (const w of WALLS) {
+      const wx = w.x * GRID;
+      const wy = w.y * GRID;
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(wx + 1, wy + 1, GRID - 2, GRID - 2);
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(wx + 2, wy + 2, GRID - 4, 5);
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(wx + 1.5, wy + 1.5, GRID - 3, GRID - 3);
+    }
+
+    const pulse = 1 + Math.sin(now * 0.006) * 0.08;
+    ctx.save();
+    ctx.translate(fruit.x * GRID + GRID / 2, fruit.y * GRID + GRID / 2);
+    ctx.scale(pulse, pulse);
+    ctx.font = "16px serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(fruit.data.emoji, 0, 1);
+    ctx.restore();
+
+    drawRealisticSnake(COLORS[colorIndex], t, now);
+  }
+
+  function loop(now) {
+    if (!gameOver) {
+      const elapsed = now - lastStepTime;
+      if (elapsed >= TICK_MS) {
+        step();
+        lastStepTime = now - (elapsed % TICK_MS);
+      }
+      const t = Math.min(1, (now - lastStepTime) / TICK_MS);
+      drawScene(t, now);
+    } else {
+      drawScene(1, now);
+    }
+    animId = requestAnimationFrame(loop);
+  }
+
+  function changeColor(delta) {
+    colorIndex = (colorIndex + delta + COLORS.length) % COLORS.length;
+    updateColorUI();
+  }
+
+  window.addEventListener("keydown", (e) => {
+    const key = e.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+      e.preventDefault();
+    }
+    if (key === "arrowup" && dir.y === 0) nextDir = { x: 0, y: -1 };
+    else if (key === "arrowdown" && dir.y === 0) nextDir = { x: 0, y: 1 };
+    else if (key === "arrowleft" && dir.x === 0) nextDir = { x: -1, y: 0 };
+    else if (key === "arrowright" && dir.x === 0) nextDir = { x: 1, y: 0 };
+    else if (key === "a") changeColor(-1);
+    else if (key === "b") changeColor(1);
+    else if (key === "r") resetGame();
+  });
+
+  document.getElementById("prevColorBtn").addEventListener("click", () => changeColor(-1));
+  document.getElementById("nextColorBtn").addEventListener("click", () => changeColor(1));
+  document.getElementById("restartBtn").addEventListener("click", resetGame);
+  document.getElementById("restartOverlayBtn").addEventListener("click", resetGame);
+
+  resetGame();
+</script>
+</body>
+</html>
+"""
 
 with col_jogo:
-    components.html(GAME_HTML, height=560)
+    st.iframe(GAME_HTML, height=560)
