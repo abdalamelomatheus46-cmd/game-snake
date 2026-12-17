@@ -541,4 +541,4 @@ GAME_HTML = """
     ctx.lineTo(3.5, 2.2);
     ctx.stroke();
 
-    // Brilho no alto do cr
+    // Brilho no alto do cranio
