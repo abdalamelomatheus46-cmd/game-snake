@@ -14,7 +14,7 @@ st.markdown(
     * **Setas direcionais (↑ ↓ ← →):** Movem a cobrinha pelo labirinto.
     * **Teclas `A` / `B`:** Trocam a cor da cobrinha (anterior / próxima).
     * **Tecla `R` ou botão na tela:** Reinicia o jogo.
-    * **Objetivo:** Coma as frutas variadas (+1 ponto cada) sem colidir consigo mesmo ou com as paredes internas do labirinto.
+    * **Objetivo:** Coma as frutas variadas (+1 ponto cada; a velocidade sobe um pouco a cada fruta) sem colidir consigo mesmo ou com as paredes internas do labirinto.
     """
 )
 
@@ -65,14 +65,16 @@ GAME_HTML = """
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
     background: #1a1f2c;
     border: 1px solid #2e3648;
     border-radius: 10px;
-    padding: 10px 16px;
+    padding: 10px 14px;
     margin-bottom: 10px;
   }
   .hud-item {
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 600;
   }
   .hud-badge {
@@ -158,6 +160,7 @@ GAME_HTML = """
 <body>
   <div class="hud">
     <div class="hud-item">🏆 Placar: <span id="score">0</span></div>
+    <div class="hud-item">⚡ Vel.: <span id="speedBadge">1.0x</span></div>
     <div class="hud-item">🍉 Fruta: <span id="fruitName">🍎 Maçã</span></div>
     <div class="hud-item">
       🎨 Cor: <span id="colorName">Verde Oliva</span>
@@ -187,7 +190,10 @@ GAME_HTML = """
   const GRID = 20;
   const COLS = canvas.width / GRID;
   const ROWS = canvas.height / GRID;
-  const TICK_MS = 180;
+
+  const BASE_TICK_MS = 180;
+  const MIN_TICK_MS = 95;
+  const SPEED_STEP_MS = 5;
 
   const COLORS = [
     {
@@ -260,11 +266,22 @@ GAME_HTML = """
   let animId = null;
 
   const scoreEl = document.getElementById("score");
+  const speedBadgeEl = document.getElementById("speedBadge");
   const finalScoreEl = document.getElementById("finalScore");
   const fruitNameEl = document.getElementById("fruitName");
   const colorNameEl = document.getElementById("colorName");
   const colorSwatchEl = document.getElementById("colorSwatch");
   const overlayEl = document.getElementById("gameOverOverlay");
+
+  function getCurrentTickMs() {
+    return Math.max(MIN_TICK_MS, BASE_TICK_MS - score * SPEED_STEP_MS);
+  }
+
+  function updateSpeedUI() {
+    const tick = getCurrentTickMs();
+    const mult = (BASE_TICK_MS / tick).toFixed(1);
+    speedBadgeEl.textContent = `${mult}x`;
+  }
 
   function isWall(x, y) {
     return WALLS.some(w => w.x === x && w.y === y);
@@ -310,6 +327,7 @@ GAME_HTML = """
     gameOver = false;
     lastStepTime = performance.now();
     scoreEl.textContent = score;
+    updateSpeedUI();
     overlayEl.classList.remove("show");
     spawnFruit();
     updateColorUI();
@@ -344,6 +362,7 @@ GAME_HTML = """
     if (head.x === fruit.x && head.y === fruit.y) {
       score += 1;
       scoreEl.textContent = score;
+      updateSpeedUI();
       spawnFruit();
       prevSnake.push({ ...prevSnake[prevSnake.length - 1] });
     } else {
@@ -356,7 +375,7 @@ GAME_HTML = """
     return a + (b - a) * t;
   }
 
-  function getInterpolatedPoints(t) {
+  function getInterpolatedPoints(t, now) {
     const pts = [];
     const total = snake.length;
     for (let i = 0; i < total; i++) {
@@ -364,9 +383,16 @@ GAME_HTML = """
       const prev = prevSnake[Math.min(i, prevSnake.length - 1)] || curr;
       const gx = lerpCoord(prev.x, curr.x, t);
       const gy = lerpCoord(prev.y, curr.y, t);
+
+      // Ondulação lateral sutil no corpo e na cauda
+      const waveAmp = i === 0 ? 0.4 : Math.min(2.6, i * 0.22);
+      const wave = Math.sin(now * 0.011 - i * 0.75) * waveAmp;
+      const perpX = -dir.y;
+      const perpY = dir.x;
+
       pts.push({
-        x: gx * GRID + GRID / 2,
-        y: gy * GRID + GRID / 2
+        x: gx * GRID + GRID / 2 + perpX * wave,
+        y: gy * GRID + GRID / 2 + perpY * wave
       });
     }
     return pts;
@@ -374,27 +400,29 @@ GAME_HTML = """
 
   function drawRealisticSnake(c, t, now) {
     if (snake.length === 0) return;
-    const pts = getInterpolatedPoints(t);
+    const pts = getInterpolatedPoints(t, now);
     const total = pts.length;
 
+    // 1. Sombra suave no chão
     ctx.save();
     for (let i = total - 1; i >= 0; i--) {
       const ratio = i / Math.max(total - 1, 1);
-      const r = Math.max(3.5, (GRID * 0.45) * (1 - ratio * 0.55));
-      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      const r = Math.max(3.2, (GRID * 0.45) * (1 - ratio * 0.56));
+      ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
       ctx.beginPath();
-      ctx.arc(pts[i].x + 2, pts[i].y + 4, r, 0, Math.PI * 2);
+      ctx.arc(pts[i].x + 2, pts[i].y + 4.5, r, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
 
+    // 2. Língua bifurcada animada
     if (!gameOver) {
       const headPt = pts[0];
       const angle = Math.atan2(dir.y, dir.x);
-      const flick = Math.sin(now * 0.012);
-      if (flick > -0.25) {
-        const ext = 5 + Math.max(0, flick) * 7;
-        const fork = 3.2;
+      const flick = Math.sin(now * 0.013);
+      if (flick > -0.2) {
+        const ext = 5 + Math.max(0, flick) * 7.5;
+        const fork = 3.4;
         ctx.save();
         ctx.translate(headPt.x, headPt.y);
         ctx.rotate(angle);
@@ -405,14 +433,15 @@ GAME_HTML = """
         ctx.beginPath();
         ctx.moveTo(GRID * 0.48, 0);
         ctx.lineTo(GRID * 0.48 + ext, 0);
-        ctx.lineTo(GRID * 0.48 + ext + 3.5, -fork);
+        ctx.lineTo(GRID * 0.48 + ext + 3.6, -fork);
         ctx.moveTo(GRID * 0.48 + ext, 0);
-        ctx.lineTo(GRID * 0.48 + ext + 3.5, fork);
+        ctx.lineTo(GRID * 0.48 + ext + 3.6, fork);
         ctx.stroke();
         ctx.restore();
       }
     }
 
+    // 3. Corpo com gradiente volumétrico, manchas dorsais e escamas
     for (let i = total - 1; i >= 1; i--) {
       const pCurr = pts[i];
       const pPrev = pts[i - 1];
@@ -420,11 +449,11 @@ GAME_HTML = """
       if (dist > GRID * 2) continue;
 
       const ratio = i / Math.max(total - 1, 1);
-      const neckBulge = i === 1 ? 1.06 : 1.0;
-      const radius = Math.max(3.2, (GRID * 0.45) * neckBulge * (1 - ratio * 0.58));
+      const neckBulge = i === 1 ? 1.07 : 1.0;
+      const radius = Math.max(3.0, (GRID * 0.46) * neckBulge * (1 - ratio * 0.6));
 
       const grad = ctx.createRadialGradient(
-        pCurr.x - radius * 0.3,
+        pCurr.x - radius * 0.35,
         pCurr.y - radius * 0.35,
         radius * 0.1,
         pCurr.x,
@@ -432,36 +461,51 @@ GAME_HTML = """
         radius
       );
       grad.addColorStop(0, c.light);
-      grad.addColorStop(0.65, c.base);
+      grad.addColorStop(0.62, c.base);
       grad.addColorStop(1, c.shadow);
 
+      // Conector cilíndrico entre segmentos
       ctx.strokeStyle = c.base;
-      ctx.lineWidth = radius * 1.9;
+      ctx.lineWidth = radius * 1.92;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(pPrev.x, pPrev.y);
       ctx.lineTo(pCurr.x, pCurr.y);
       ctx.stroke();
 
+      // Segmento arredondado com sombreamento
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(pCurr.x, pCurr.y, radius, 0, Math.PI * 2);
       ctx.fill();
 
-      if (i < total - 1 && radius > 4.2) {
+      // Desenho dorsal + escamas sobrepostas
+      if (i < total - 1 && radius > 3.8) {
         const segAngle = Math.atan2(pPrev.y - pCurr.y, pPrev.x - pCurr.x);
         ctx.save();
         ctx.translate(pCurr.x, pCurr.y);
         ctx.rotate(segAngle);
+
+        // Mancha dorsal
         ctx.fillStyle = c.pattern;
-        ctx.globalAlpha = 0.42;
+        ctx.globalAlpha = 0.38;
         ctx.beginPath();
-        ctx.ellipse(0, 0, radius * 0.55, radius * 0.32, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, radius * 0.56, radius * 0.34, 0, 0, Math.PI * 2);
         ctx.fill();
+
+        // Contorno de escama
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = c.shadow;
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(radius * 0.15, 0, radius * 0.55, -0.85, 0.85);
+        ctx.stroke();
+
         ctx.restore();
       }
     }
 
+    // 4. Cabeça de réptil detalhada
     const headPt = pts[0];
     const angle = Math.atan2(dir.y, dir.x);
 
@@ -469,9 +513,9 @@ GAME_HTML = """
     ctx.translate(headPt.x, headPt.y);
     ctx.rotate(angle);
 
-    const headGrad = ctx.createLinearGradient(-9, -9, 10, 9);
+    const headGrad = ctx.createLinearGradient(-9, -9, 11, 9);
     headGrad.addColorStop(0, c.light);
-    headGrad.addColorStop(0.6, c.base);
+    headGrad.addColorStop(0.58, c.base);
     headGrad.addColorStop(1, c.shadow);
 
     ctx.fillStyle = headGrad;
@@ -479,140 +523,22 @@ GAME_HTML = """
     ctx.lineWidth = 1.6;
 
     ctx.beginPath();
-    ctx.moveTo(GRID * 0.58, 0);
-    ctx.bezierCurveTo(GRID * 0.35, -GRID * 0.34, -GRID * 0.15, -GRID * 0.56, -GRID * 0.45, -GRID * 0.36);
-    ctx.quadraticCurveTo(-GRID * 0.52, 0, -GRID * 0.45, GRID * 0.36);
-    ctx.bezierCurveTo(-GRID * 0.15, GRID * 0.56, GRID * 0.35, GRID * 0.34, GRID * 0.58, 0);
+    ctx.moveTo(GRID * 0.6, 0);
+    ctx.bezierCurveTo(GRID * 0.36, -GRID * 0.35, -GRID * 0.16, -GRID * 0.58, -GRID * 0.46, -GRID * 0.36);
+    ctx.quadraticCurveTo(-GRID * 0.53, 0, -GRID * 0.46, GRID * 0.36);
+    ctx.bezierCurveTo(-GRID * 0.16, GRID * 0.58, GRID * 0.36, GRID * 0.35, GRID * 0.6, 0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
-    ctx.beginPath();
-    ctx.ellipse(0, -2.5, 5.5, 2.5, -0.1, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = c.shadow;
-    ctx.beginPath();
-    ctx.arc(GRID * 0.38, -2.6, 1.0, 0, Math.PI * 2);
-    ctx.arc(GRID * 0.38, 2.6, 1.0, 0, Math.PI * 2);
-    ctx.fill();
-
-    [-1, 1].forEach(side => {
-      const ex = GRID * 0.06;
-      const ey = side * (GRID * 0.27);
-
-      ctx.fillStyle = c.light;
-      ctx.beginPath();
-      ctx.ellipse(ex - 0.5, ey, 3.8, 2.4, side * 0.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#facc15";
-      ctx.beginPath();
-      ctx.arc(ex + 0.5, ey, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#090d16";
-      ctx.beginPath();
-      ctx.ellipse(ex + 0.8, ey, 0.85, 2.1, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(ex + 1.3, ey - 1.0, 0.7, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    ctx.restore();
-  }
-
-  function drawScene(t, now) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    ctx.strokeStyle = "#1c2433";
+    // Escamas cefálicas sutis
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
     ctx.lineWidth = 1;
-    for (let x = 0; x <= canvas.width; x += GRID) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, canvas.height);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= canvas.height; y += GRID) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(canvas.width, y);
-      ctx.stroke();
-    }
+    ctx.beginPath();
+    ctx.moveTo(-2, -4.5);
+    ctx.lineTo(3.5, -2.2);
+    ctx.moveTo(-2, 4.5);
+    ctx.lineTo(3.5, 2.2);
+    ctx.stroke();
 
-    for (const w of WALLS) {
-      const wx = w.x * GRID;
-      const wy = w.y * GRID;
-      ctx.fillStyle = "#334155";
-      ctx.fillRect(wx + 1, wy + 1, GRID - 2, GRID - 2);
-      ctx.fillStyle = "#475569";
-      ctx.fillRect(wx + 2, wy + 2, GRID - 4, 5);
-      ctx.strokeStyle = "#1e293b";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(wx + 1.5, wy + 1.5, GRID - 3, GRID - 3);
-    }
-
-    const pulse = 1 + Math.sin(now * 0.006) * 0.08;
-    ctx.save();
-    ctx.translate(fruit.x * GRID + GRID / 2, fruit.y * GRID + GRID / 2);
-    ctx.scale(pulse, pulse);
-    ctx.font = "16px serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(fruit.data.emoji, 0, 1);
-    ctx.restore();
-
-    drawRealisticSnake(COLORS[colorIndex], t, now);
-  }
-
-  function loop(now) {
-    if (!gameOver) {
-      const elapsed = now - lastStepTime;
-      if (elapsed >= TICK_MS) {
-        step();
-        lastStepTime = now - (elapsed % TICK_MS);
-      }
-      const t = Math.min(1, (now - lastStepTime) / TICK_MS);
-      drawScene(t, now);
-    } else {
-      drawScene(1, now);
-    }
-    animId = requestAnimationFrame(loop);
-  }
-
-  function changeColor(delta) {
-    colorIndex = (colorIndex + delta + COLORS.length) % COLORS.length;
-    updateColorUI();
-  }
-
-  window.addEventListener("keydown", (e) => {
-    const key = e.key.toLowerCase();
-    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
-      e.preventDefault();
-    }
-    if (key === "arrowup" && dir.y === 0) nextDir = { x: 0, y: -1 };
-    else if (key === "arrowdown" && dir.y === 0) nextDir = { x: 0, y: 1 };
-    else if (key === "arrowleft" && dir.x === 0) nextDir = { x: -1, y: 0 };
-    else if (key === "arrowright" && dir.x === 0) nextDir = { x: 1, y: 0 };
-    else if (key === "a") changeColor(-1);
-    else if (key === "b") changeColor(1);
-    else if (key === "r") resetGame();
-  });
-
-  document.getElementById("prevColorBtn").addEventListener("click", () => changeColor(-1));
-  document.getElementById("nextColorBtn").addEventListener("click", () => changeColor(1));
-  document.getElementById("restartBtn").addEventListener("click", resetGame);
-  document.getElementById("restartOverlayBtn").addEventListener("click", resetGame);
-
-  resetGame();
-</script>
-</body>
-</html>
-"""
-
-with col_jogo:
-    st.iframe(GAME_HTML, height=560)
+    // Brilho no alto do cr
