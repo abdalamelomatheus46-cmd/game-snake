@@ -1,174 +1,57 @@
 import streamlit as st
 
-st.set_page_config(page_title="Pac-Man Arcade", page_icon="🟡", layout="wide")
-st.title("🟡 Pac-Man Arcade")
-st.markdown("**Controles:** Setas (`↑ ↓ ← →`) ou `WASD` para mover | `R` para reiniciar.")
+st.set_page_config(page_title="Pac-Man Mini", page_icon="🟡")
+st.title("🟡 Pac-Man Mini")
 
-GAME_HTML = """<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-<meta charset="UTF-8" />
-<style>
-  * { box-sizing: border-box; font-family: sans-serif; }
-  body { margin: 0; background: #090d16; color: #f8fafc; display: flex; flex-direction: column; align-items: center; padding: 8px; }
-  .hud { width: 560px; max-width: 100%; display: flex; justify-content: space-between; background: #111827; border: 1px solid #1e3a8a; border-radius: 8px; padding: 8px 14px; margin-bottom: 8px; font-weight: 700; }
-  .wrap { position: relative; width: 560px; height: 620px; max-width: 100%; }
-  canvas { width: 100%; height: 100%; background: #000; border: 3px solid #2563eb; border-radius: 6px; display: block; }
-  .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.85); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
-  .overlay.show { display: flex; }
-  button { background: #facc15; color: #090d16; border: none; border-radius: 6px; padding: 8px 18px; font-weight: 700; cursor: pointer; margin-top: 8px; }
-</style>
-</head>
-<body>
-  <div class="hud">
-    <div>PONTOS: <span id="score">0</span></div>
-    <div>VIDAS: <span id="lives">3</span></div>
-    <div>PASTILHAS: <span id="left">0</span></div>
-  </div>
-  <div class="wrap">
-    <canvas id="c" width="560" height="620" tabindex="0"></canvas>
-    <div class="overlay" id="ov">
-      <h2 id="ovTitle">GAME OVER</h2>
-      <p>Pontos: <strong id="finalScore">0</strong></p>
-      <button id="ovBtn">Jogar Novamente</button>
-    </div>
-  </div>
-  <button id="rstBtn">Reiniciar (R)</button>
+HTML = """<!DOCTYPE html><html><body style="margin:0;background:#000;display:flex;flex-direction:column;align-items:center;color:#fff;font-family:sans-serif">
+<div style="padding:8px">Pontos: <span id="pts">0</span> | <button onclick="reset()">Reiniciar (R)</button></div>
+<canvas id="c" width="380" height="420" tabindex="0" style="border:2px solid #2563eb;background:#000"></canvas>
 <script>
-const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
-const TILE = 20, STEP_MS = 125;
-const MAP_SRC = [
-  "############################",
-  "#............##............#",
-  "#.####.#####.##.#####.####.#",
-  "#o####.#####.##.#####.####o#",
-  "#.####.#####.##.#####.####.#",
-  "#..........................#",
-  "#.####.##.########.##.####.#",
-  "#.####.##.########.##.####.#",
-  "#......##....##....##......#",
-  "#####.###### ## ######.#####",
-  "#####.###### ## ######.#####",
-  "#####.##            ##.#####",
-  "#####.## ###GGGG### ##.#####",
-  "#####.## #HHHHHHHH# ##.#####",
-  "     .   #HHHHHHHH#   .     ",
-  "#####.## #HHHHHHHH# ##.#####",
-  "#####.## ########## ##.#####",
-  "#####.##            ##.#####",
-  "#####.##.########.##.#####",
-  "#####.##.########.##.#####",
-  "#............##............#",
-  "#.####.#####.##.#####.####.#",
-  "#.####.#####.##.#####.####.#",
-  "#o..##.......  .......##..o#",
-  "###.##.##.########.##.##.###",
-  "###.##.##.########.##.##.###",
-  "#......##....##....##......#",
-  "#.##########.##.##########.#",
-  "#.##########.##.##########.#",
-  "#..........................#",
-  "############################"
-];
-const ROWS = MAP_SRC.length, COLS = MAP_SRC[0].length;
-const DIRS = [{x:0,y:-1},{x:-1,y:0},{x:0,y:1},{x:1,y:0}];
-let map, score, lives, over, scared, stepN, lastT, raf, pac, ghosts;
-
-const wrap = x => (x < 0 ? COLS - 1 : x >= COLS ? 0 : x);
-const countDots = () => {
-  let n = 0;
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (map[r][c] === "." || map[r][c] === "o") n++;
-  return n;
-};
-const syncHud = () => {
-  document.getElementById("score").textContent = score;
-  document.getElementById("lives").textContent = lives;
-  document.getElementById("left").textContent = countDots();
-};
-const canPac = (x, y) => y >= 0 && y < ROWS && !"#G".includes(map[y][wrap(x)]);
-const canGhost = (x, y, g) => {
-  if (y < 0 || y >= ROWS) return false;
-  const ch = map[y][wrap(x)];
-  return ch !== "#" && (ch !== "G" || g.eaten || stepN >= g.rel);
-};
-
-function resetPos() {
-  pac = { x: 14, y: 23, px: 14, py: 23, dir: {x:-1,y:0}, next: {x:-1,y:0} };
-  ghosts = [
-    { x: 14, y: 11, px: 14, py: 11, color: "#ff0000", dir: {x:-1,y:0}, home: {x:25,y:0}, eaten: false, rel: 0 },
-    { x: 13, y: 14, px: 13, py: 14, color: "#ffb8ff", dir: {x:0,y:-1}, home: {x:2,y:0}, eaten: false, rel: 6 },
-    { x: 12, y: 14, px: 12, py: 14, color: "#00ffff", dir: {x:0,y:1}, home: {x:27,y:30}, eaten: false, rel: 16 },
-    { x: 15, y: 14, px: 15, py: 14, color: "#ffb852", dir: {x:0,y:1}, home: {x:0,y:30}, eaten: false, rel: 26 }
-  ];
-  scared = 0;
+const c=document.getElementById("c"),x=c.getContext("2d"),T=20;
+const SRC=["###################","#.......#.......#","#.##.###.#.###.##.#","#o...............o#","#.##.#.#####.#.##.#","#....#...#...#....#","####.###.#.###.####","   #.#.......#.#   ","####.#.## ##.#.####","#......#   #......#","####.#.#####.#.####","#....#.......#....#","#.##.###.#.###.##.#","#o..#....#....#..o#","###.#.#######.#.###","#.................#","###################"];
+let g,pts,over,p,e,dir,ndir,tmr;
+function reset(){
+  g=SRC.map(r=>r.split(""));pts=0;over=false;
+  p={x:9,y:15};e={x:9,y:7,dx:1,dy:0};dir={x:0,y:0};ndir={x:0,y:0};
+  document.getElementById("pts").textContent=0;
+  clearInterval(tmr);tmr=setInterval(step,150);c.focus();draw();
 }
-
-function resetGame() {
-  map = MAP_SRC.map(s => s.split(""));
-  score = 0; lives = 3; over = false; stepN = 0;
-  resetPos(); syncHud();
-  document.getElementById("ov").classList.remove("show");
-  lastT = performance.now();
-  if (raf) cancelAnimationFrame(raf);
-  canvas.focus();
-  raf = requestAnimationFrame(loop);
+const ok=(nx,ny)=>ny>=0&&ny<g.length&&g[ny][(nx+19)%19]!=="#";
+function step(){
+  if(over)return;
+  if((ndir.x||ndir.y)&&ok(p.x+ndir.x,p.y+ndir.y))dir={...ndir};
+  if((dir.x||dir.y)&&ok(p.x+dir.x,p.y+dir.y)){p.x=(p.x+dir.x+19)%19;p.y+=dir.y;}
+  if(g[p.y][p.x]==="."){g[p.y][p.x]=" ";pts+=10;document.getElementById("pts").textContent=pts;}
+  if(g[p.y][p.x]==="o"){g[p.y][p.x]=" ";pts+=50;document.getElementById("pts").textContent=pts;}
+  let opts=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}].filter(d=>ok(e.x+d.x,e.y+d.y)&&!(d.x===-e.dx&&d.y===-e.dy));
+  if(!opts.length)opts=[{x:-e.dx,y:-e.dy}];
+  opts.sort((a,b)=>Math.hypot((e.x+a.x+19)%19-p.x,e.y+a.y-p.y)-Math.hypot((e.x+b.x+19)%19-p.x,e.y+b.y-p.y));
+  const m=opts[Math.random()<0.7?0:Math.floor(Math.random()*opts.length)];
+  e.dx=m.x;e.dy=m.y;e.x=(e.x+m.x+19)%19;e.y+=m.y;
+  if(e.x===p.x&&e.y===p.y){over=true;clearInterval(tmr);alert("Fim de jogo! Pontos: "+pts);}
+  draw();
 }
-
-function endGame(win) {
-  over = true;
-  const t = document.getElementById("ovTitle");
-  t.textContent = win ? "VOCÊ VENCEU!" : "GAME OVER";
-  t.style.color = win ? "#22c55e" : "#ef4444";
-  document.getElementById("finalScore").textContent = score;
-  document.getElementById("ov").classList.add("show");
-}
-
-function hitCheck() {
-  for (const g of ghosts) {
-    if (!g.eaten && g.x === pac.x && g.y === pac.y) {
-      if (scared > 0) { score += 200; g.eaten = true; syncHud(); }
-      else {
-        lives--; syncHud();
-        if (lives <= 0) { endGame(false); return true; }
-        resetPos(); return true;
-      }
-    }
+function draw(){
+  x.clearRect(0,0,c.width,c.height);
+  for(let r=0;r<g.length;r++)for(let col=0;col<19;col++){
+    const v=g[r][col],X=col*T,Y=r*T;
+    if(v==="#"){x.fillStyle="#1d4ed8";x.fillRect(X+1,Y+1,T-2,T-2);}
+    else if(v==="."){x.fillStyle="#fde047";x.beginPath();x.arc(X+10,Y+10,2.5,0,7);x.fill();}
+    else if(v==="o"){x.fillStyle="#fef08a";x.beginPath();x.arc(X+10,Y+10,6,0,7);x.fill();}
   }
-  return false;
+  x.fillStyle="#facc15";x.beginPath();x.arc(p.x*T+10,p.y*T+10,8,0.2,6.08);x.lineTo(p.x*T+10,p.y*T+10);x.fill();
+  x.fillStyle="#ef4444";x.beginPath();x.arc(e.x*T+10,e.y*T+10,8,Math.PI,0);x.lineTo(e.x*T+18,e.y*T+18);x.lineTo(e.x*T+2,e.y*T+18);x.closePath();x.fill();
 }
-
-function moveGhosts() {
-  for (const g of ghosts) {
-    g.px = g.x; g.py = g.y;
-    if (g.eaten && Math.abs(g.x - 13) <= 1 && g.y >= 11 && g.y <= 14) {
-      if (g.y < 14) { g.x = 13; g.y++; continue; }
-      g.eaten = false;
-    }
-    const opts = DIRS.filter(d => canGhost(g.x + d.x, g.y + d.y, g));
-    const noRev = opts.filter(d => !(d.x === -g.dir.x && d.y === -g.dir.y));
-    const list = noRev.length ? noRev : opts;
-    if (!list.length) continue;
-    let pick;
-    if (scared > 0 && !g.eaten) pick = list[Math.floor(Math.random() * list.length)];
-    else {
-      const target = g.eaten ? {x:13.5,y:11} : (stepN % 220 < 55 ? g.home : {x:pac.x,y:pac.y});
-      list.sort((a,b) => Math.hypot(wrap(g.x+a.x)-target.x, g.y+a.y-target.y) - Math.hypot(wrap(g.x+b.x)-target.x, g.y+b.y-target.y));
-      pick = list[0];
-    }
-window.addEventListener("keydown", e => {
-  const k = e.key.toLowerCase();
-  if (["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)) e.preventDefault();
-  if (k === "arrowup" || k === "w") pac.next = {x:0,y:-1};
-  else if (k === "arrowdown" || k === "s") pac.next = {x:0,y:1};
-  else if (k === "arrowleft" || k === "a") pac.next = {x:-1,y:0};
-  else if (k === "arrowright" || k === "d") pac.next = {x:1,y:0};
-  else if (k === "r") resetGame();
+addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  if(["arrowup","arrowdown","arrowleft","arrowright"].includes(k))e.preventDefault();
+  if(k==="arrowup"||k==="w")ndir={x:0,y:-1};
+  if(k==="arrowdown"||k==="s")ndir={x:0,y:1};
+  if(k==="arrowleft"||k==="a")ndir={x:-1,y:0};
+  if(k==="arrowright"||k==="d")ndir={x:1,y:0};
+  if(k==="r")reset();
 });
-document.getElementById("rstBtn").onclick = resetGame;
-document.getElementById("ovBtn").onclick = resetGame;
-resetGame();
-</script>
-</body>
-</html>"""
+reset();
+</script></body></html>"""
 
-st.iframe(GAME_HTML, height=700)
+st.components.v1.html(HTML, height=480)
