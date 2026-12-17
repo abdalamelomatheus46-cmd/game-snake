@@ -389,5 +389,3 @@ GAME_HTML = """
 
 with col_jogo:
     components.html(GAME_HTML, height=560)
-  ,a
-a
