@@ -339,3 +339,67 @@ GAME_HTML = """
         scatterTarget: { x: 27, y: 30 },
         exitingHouse: false,
         eaten
+ctx.font = "bold 11px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const p of popups) {
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y);
+    }
+  }
+
+  function draw(t, now) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawMazeWalls();
+    drawPelletsAndFruit(now);
+    drawGhosts(t, now);
+    if (!gameOver) {
+      drawPacman(t, now);
+    }
+    drawPopups();
+  }
+
+  function loop(now) {
+    if (!gameOver) {
+      const elapsed = now - lastStepTime;
+      if (elapsed >= STEP_MS) {
+        stepSimulation();
+        lastStepTime = now - (elapsed % STEP_MS);
+      }
+      const t = Math.min(1, (now - lastStepTime) / STEP_MS);
+      draw(t, now);
+    } else {
+      draw(1, now);
+    }
+    animId = requestAnimationFrame(loop);
+  }
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    soundBtn.textContent = soundEnabled ? "Som: Ligado (M)" : "Som: Mudo (M)";
+  }
+
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) {
+      e.preventDefault();
+    }
+    if (k === "arrowup" || k === "w") pacman.nextDir = { x: 0, y: -1 };
+    else if (k === "arrowdown" || k === "s") pacman.nextDir = { x: 0, y: 1 };
+    else if (k === "arrowleft" || k === "a") pacman.nextDir = { x: -1, y: 0 };
+    else if (k === "arrowright" || k === "d") pacman.nextDir = { x: 1, y: 0 };
+    else if (k === "m") toggleSound();
+    else if (k === "r") startNewGame();
+  });
+
+  soundBtn.addEventListener("click", toggleSound);
+  document.getElementById("restartBtn").addEventListener("click", startNewGame);
+  document.getElementById("restartOverlayBtn").addEventListener("click", startNewGame);
+
+  startNewGame();
+</script>
+</body>
+</html>
+"""
+
+st.iframe(GAME_HTML, height=715)
