@@ -787,3 +787,5 @@ GAME_HTML = """
 
       const isScared = frightenedSteps > 0 && !g.eaten;
       const blink = isScared && frightenedSteps < 10 && Math.floor(now / 110)
+"""
+st.iframe(GAME_HTML, height=715)
