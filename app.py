@@ -19,7 +19,6 @@ st.markdown(
     """
 )
 
-# Usando Pandas para exibir a tabela de referência das frutas
 dados_frutas = pd.DataFrame(
     [
         {"Fruta": "🍎 Maçã", "Pontos": 1, "Cor": "Vermelha"},
@@ -45,7 +44,6 @@ with col_info:
         "diretamente ao ser hospedado."
     )
 
-# Jogo em HTML5/JS embutido no Streamlit (arquivo único)
 GAME_HTML = """
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -82,7 +80,7 @@ GAME_HTML = """
     display: inline-block;
     width: 14px;
     height: 14px;
-    border-radius: 3px;
+    border-radius: 50%;
     vertical-align: middle;
     margin-left: 6px;
     border: 1px solid #fff;
@@ -143,6 +141,8 @@ GAME_HTML = """
     display: flex;
     gap: 10px;
     align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
   }
   .btn-secondary {
     background: #2b3446;
@@ -161,7 +161,7 @@ GAME_HTML = """
     <div class="hud-item">🏆 Placar: <span id="score">0</span></div>
     <div class="hud-item">🍉 Fruta: <span id="fruitName">🍎 Maçã</span></div>
     <div class="hud-item">
-      🎨 Cor: <span id="colorName">Verde</span>
+      🎨 Cor: <span id="colorName">Verde Oliva</span>
       <span class="hud-badge" id="colorSwatch"></span>
     </div>
   </div>
@@ -186,15 +186,51 @@ GAME_HTML = """
   const ctx = canvas.getContext("2d");
 
   const GRID = 20;
-  const COLS = canvas.width / GRID;   // 30
-  const ROWS = canvas.height / GRID;  // 22
+  const COLS = canvas.width / GRID;
+  const ROWS = canvas.height / GRID;
+  const TICK_MS = 180;
 
   const COLORS = [
-    { name: "Verde", head: "#22c55e", body: "#16a34a" },
-    { name: "Azul", head: "#38bdf8", body: "#0284c7" },
-    { name: "Roxo", head: "#c084fc", body: "#9333ea" },
-    { name: "Amarelo", head: "#facc15", body: "#ca8a04" },
-    { name: "Rosa", head: "#f472b6", body: "#db2777" }
+    {
+      name: "Verde Oliva",
+      light: "#65a30d",
+      base: "#3f6212",
+      shadow: "#1a2e05",
+      pattern: "#a3e635",
+      belly: "#bef264"
+    },
+    {
+      name: "Azul Cobalto",
+      light: "#38bdf8",
+      base: "#0369a1",
+      shadow: "#082f49",
+      pattern: "#bae6fd",
+      belly: "#e0f2fe"
+    },
+    {
+      name: "Roxo Real",
+      light: "#c084fc",
+      base: "#7e22ce",
+      shadow: "#3b0764",
+      pattern: "#f3e8ff",
+      belly: "#fae8ff"
+    },
+    {
+      name: "Ouro / Âmbar",
+      light: "#fbbf24",
+      base: "#b45309",
+      shadow: "#451a03",
+      pattern: "#fef08a",
+      belly: "#fef9c3"
+    },
+    {
+      name: "Coral / Carmim",
+      light: "#fb7185",
+      base: "#be123c",
+      shadow: "#4c0519",
+      pattern: "#fecdd3",
+      belly: "#ffe4e6"
+    }
   ];
 
   const FRUITS = [
@@ -205,7 +241,6 @@ GAME_HTML = """
     { name: "🍉 Melancia", emoji: "🍉" }
   ];
 
-  // Paredes internas do labirinto (coordenadas em grid)
   const WALLS = [];
   for (let x = 5; x <= 11; x++) WALLS.push({ x, y: 5 });
   for (let x = 18; x <= 24; x++) WALLS.push({ x, y: 5 });
@@ -215,13 +250,16 @@ GAME_HTML = """
   for (let y = 8; y <= 13; y++) WALLS.push({ x: 15, y });
 
   let snake = [];
+  let prevSnake = [];
   let dir = { x: 1, y: 0 };
   let nextDir = { x: 1, y: 0 };
   let fruit = { x: 10, y: 10, data: FRUITS[0] };
   let score = 0;
   let colorIndex = 0;
   let gameOver = false;
-  let loopId = null;
+  let lastStepTime = 0;
+  let animId = null;
+  let animClock = 0;
 
   const scoreEl = document.getElementById("score");
   const finalScoreEl = document.getElementById("finalScore");
@@ -252,49 +290,52 @@ GAME_HTML = """
   function updateColorUI() {
     const c = COLORS[colorIndex];
     colorNameEl.textContent = c.name;
-    colorSwatchEl.style.background = c.head;
+    colorSwatchEl.style.background = `linear-gradient(135deg, ${c.light}, ${c.base})`;
+  }
+
+  function cloneSnake(arr) {
+    return arr.map(p => ({ x: p.x, y: p.y }));
   }
 
   function resetGame() {
     snake = [
+      { x: 6, y: 10 },
+      { x: 5, y: 10 },
       { x: 4, y: 10 },
       { x: 3, y: 10 },
       { x: 2, y: 10 }
     ];
+    prevSnake = cloneSnake(snake);
     dir = { x: 1, y: 0 };
     nextDir = { x: 1, y: 0 };
     score = 0;
     gameOver = false;
+    lastStepTime = performance.now();
     scoreEl.textContent = score;
     overlayEl.classList.remove("show");
     spawnFruit();
     updateColorUI();
-    if (loopId) clearInterval(loopId);
-    loopId = setInterval(step, 120);
+    if (animId) cancelAnimationFrame(animId);
     canvas.focus();
-    draw();
+    animId = requestAnimationFrame(loop);
   }
 
   function triggerGameOver() {
     gameOver = true;
-    clearInterval(loopId);
     finalScoreEl.textContent = score;
     overlayEl.classList.add("show");
   }
 
   function step() {
-    if (gameOver) return;
-
+    prevSnake = cloneSnake(snake);
     dir = { ...nextDir };
     const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
 
-    // Atravessa as bordas externas (wrap-around)
     if (head.x < 0) head.x = COLS - 1;
     if (head.x >= COLS) head.x = 0;
     if (head.y < 0) head.y = ROWS - 1;
     if (head.y >= ROWS) head.y = 0;
 
-    // Colisão com paredes do labirinto ou consigo mesma
     if (isWall(head.x, head.y) || isOnSnake(head.x, head.y)) {
       triggerGameOver();
       return;
@@ -306,86 +347,10 @@ GAME_HTML = """
       score += 1;
       scoreEl.textContent = score;
       spawnFruit();
+      // Garante que prevSnake tenha o mesmo tamanho após crescer
+      prevSnake.push({ ...prevSnake[prevSnake.length - 1] });
     } else {
       snake.pop();
-    }
-
-    draw();
-  }
-
-  function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Grade sutil
-    ctx.strokeStyle = "#1e2636";
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= canvas.width; x += GRID) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, canvas.height);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= canvas.height; y += GRID) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(canvas.width, y);
-      ctx.stroke();
-    }
-
-    // Paredes do labirinto
-    for (const w of WALLS) {
-      ctx.fillStyle = "#475569";
-      ctx.fillRect(w.x * GRID + 1, w.y * GRID + 1, GRID - 2, GRID - 2);
-      ctx.fillStyle = "#64748b";
-      ctx.fillRect(w.x * GRID + 3, w.y * GRID + 3, GRID - 6, 4);
-    }
-
-    // Fruta (emoji centralizado)
-    ctx.font = "16px serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(fruit.data.emoji, fruit.x * GRID + GRID / 2, fruit.y * GRID + GRID / 2 + 1);
-
-    // Cobrinha
-    const c = COLORS[colorIndex];
-    snake.forEach((seg, idx) => {
-      ctx.fillStyle = idx === 0 ? c.head : c.body;
-      ctx.beginPath();
-      ctx.roundRect(seg.x * GRID + 1, seg.y * GRID + 1, GRID - 2, GRID - 2, 4);
-      ctx.fill();
-    });
-  }
-
-  function changeColor(delta) {
-    colorIndex = (colorIndex + delta + COLORS.length) % COLORS.length;
-    updateColorUI();
-    draw();
-  }
-
-  window.addEventListener("keydown", (e) => {
-    const key = e.key.toLowerCase();
-    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
-      e.preventDefault();
-    }
-    if (key === "arrowup" && dir.y === 0) nextDir = { x: 0, y: -1 };
-    else if (key === "arrowdown" && dir.y === 0) nextDir = { x: 0, y: 1 };
-    else if (key === "arrowleft" && dir.x === 0) nextDir = { x: -1, y: 0 };
-    else if (key === "arrowright" && dir.x === 0) nextDir = { x: 1, y: 0 };
-    else if (key === "a") changeColor(-1);
-    else if (key === "b") changeColor(1);
-    else if (key === "r") resetGame();
-  });
-
-  document.getElementById("prevColorBtn").addEventListener("click", () => changeColor(-1));
-  document.getElementById("nextColorBtn").addEventListener("click", () => changeColor(1));
-  document.getElementById("restartBtn").addEventListener("click", resetGame);
-  document.getElementById("restartOverlayBtn").addEventListener("click", resetGame);
-
-  resetGame();
-</script>
-</body>
-</html>
-"""
 
 with col_jogo:
     components.html(GAME_HTML, height=560)
