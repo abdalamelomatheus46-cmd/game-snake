@@ -155,3 +155,20 @@ function moveGhosts() {
       list.sort((a,b) => Math.hypot(wrap(g.x+a.x)-target.x, g.y+a.y-target.y) - Math.hypot(wrap(g.x+b.x)-target.x, g.y+b.y-target.y));
       pick = list[0];
     }
+window.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)) e.preventDefault();
+  if (k === "arrowup" || k === "w") pac.next = {x:0,y:-1};
+  else if (k === "arrowdown" || k === "s") pac.next = {x:0,y:1};
+  else if (k === "arrowleft" || k === "a") pac.next = {x:-1,y:0};
+  else if (k === "arrowright" || k === "d") pac.next = {x:1,y:0};
+  else if (k === "r") resetGame();
+});
+document.getElementById("rstBtn").onclick = resetGame;
+document.getElementById("ovBtn").onclick = resetGame;
+resetGame();
+</script>
+</body>
+</html>"""
+
+st.iframe(GAME_HTML, height=700)
